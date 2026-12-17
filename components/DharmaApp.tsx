@@ -67,6 +67,7 @@ export function DharmaApp() {
   const [streak, setStreak] = useState(0);
   const [micOpen, setMicOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
+  const [authChecked, setAuthChecked] = useState(false);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [scheduledReminders, setScheduledReminders] = useState<
     ScheduledReminder[]
@@ -107,6 +108,7 @@ export function DharmaApp() {
         const user = data.session?.user;
         setAuthenticatedUserId(user?.id ?? null);
         setUserEmail(user?.email ?? null);
+        setAuthChecked(true);
         if (user?.id) {
           fetchTransactions().then((txs) => active && setTransactions(txs));
           fetchScheduledReminders().then(
@@ -121,6 +123,7 @@ export function DharmaApp() {
           const user = session?.user;
           setAuthenticatedUserId(user?.id ?? null);
           setUserEmail(user?.email ?? null);
+          setAuthChecked(true);
           fetchTransactions().then((txs) => active && setTransactions(txs));
           fetchScheduledReminders().then(
             (rems) => active && setScheduledReminders(rems)
@@ -128,6 +131,8 @@ export function DharmaApp() {
         }
       );
       subscription = listener.subscription;
+    } else {
+      Promise.resolve().then(() => active && setAuthChecked(true));
     }
 
     return () => {
@@ -331,6 +336,28 @@ export function DharmaApp() {
     const updated = await deleteScheduledReminder(id);
     setScheduledReminders(updated);
   };
+
+  if (!authChecked) {
+    return (
+      <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-4">
+        <p className="text-sm font-medium text-stone-500">
+          {lang === "hi" ? "लोड हो रहा है..." : "Loading..."}
+        </p>
+      </div>
+    );
+  }
+
+  if (getSupabaseBrowserClient() && !userEmail) {
+    return (
+      <AuthModal
+        open
+        fullscreen
+        onClose={() => {}}
+        language={lang}
+        userEmail={null}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#FAF8F5] text-stone-900">
