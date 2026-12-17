@@ -41,6 +41,8 @@ export function AuthModal({
         email: email.trim(),
         options: {
           shouldCreateUser: true,
+          emailRedirectTo:
+            typeof window !== "undefined" ? window.location.origin : undefined,
         },
       });
       if (otpError) throw otpError;
