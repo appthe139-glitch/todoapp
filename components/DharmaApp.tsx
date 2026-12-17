@@ -375,17 +375,17 @@ export function DharmaApp() {
                   ? "bg-emerald-100 text-emerald-800"
                   : "border border-stone-200 bg-white text-stone-700 hover:bg-stone-50"
               }`}
-              title={userEmail || "Sign in with Email OTP"}
+              title={userEmail || "Account Sign In"}
             >
               {userEmail ? (
                 <>
                   <UserCheck className="h-3.5 w-3.5" />
-                  <span>{lang === "hi" ? "Sync" : "Synced"}</span>
+                  <span>{lang === "hi" ? "अकाउंट" : "Account"}</span>
                 </>
               ) : (
                 <>
                   <UserPlus className="h-3.5 w-3.5" />
-                  <span>{lang === "hi" ? "OTP लॉगिन" : "Sign In"}</span>
+                  <span>{lang === "hi" ? "लॉगिन" : "Sign In"}</span>
                 </>
               )}
             </button>
