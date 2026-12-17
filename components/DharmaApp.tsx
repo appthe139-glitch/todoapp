@@ -13,6 +13,8 @@ import {
   Mic,
   Plus,
   Trash2,
+  UserCheck,
+  UserPlus,
   Wallet,
   X,
 } from "lucide-react";
@@ -30,7 +32,9 @@ import {
   saveScheduledReminder,
   saveSettings,
   saveTodayDiscipline,
+  setAuthenticatedUserId,
 } from "@/lib/storage";
+import { getSupabaseBrowserClient } from "@/lib/supabase";
 import {
   AppSettings,
   calculateDisciplineScore,
@@ -43,6 +47,7 @@ import {
   Transaction,
   TransactionType,
 } from "@/lib/types";
+import { AuthModal } from "./AuthModal";
 import { DisciplineChecklist } from "./DisciplineChecklist";
 import { InstallPromptBanner } from "./InstallPromptBanner";
 import { ReminderSettings } from "./ReminderSettings";
@@ -61,6 +66,8 @@ export function DharmaApp() {
   );
   const [streak, setStreak] = useState(0);
   const [micOpen, setMicOpen] = useState(false);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [userEmail, setUserEmail] = useState<string | null>(null);
   const [scheduledReminders, setScheduledReminders] = useState<
     ScheduledReminder[]
   >([]);
@@ -92,8 +99,40 @@ export function DharmaApp() {
       if (active) setScheduledReminders(rems);
     });
 
+    const supabase = getSupabaseBrowserClient();
+    let subscription: { unsubscribe: () => void } | null = null;
+    if (supabase) {
+      supabase.auth.getSession().then(({ data }) => {
+        if (!active) return;
+        const user = data.session?.user;
+        setAuthenticatedUserId(user?.id ?? null);
+        setUserEmail(user?.email ?? null);
+        if (user?.id) {
+          fetchTransactions().then((txs) => active && setTransactions(txs));
+          fetchScheduledReminders().then(
+            (rems) => active && setScheduledReminders(rems)
+          );
+        }
+      });
+
+      const { data: listener } = supabase.auth.onAuthStateChange(
+        (_event, session) => {
+          if (!active) return;
+          const user = session?.user;
+          setAuthenticatedUserId(user?.id ?? null);
+          setUserEmail(user?.email ?? null);
+          fetchTransactions().then((txs) => active && setTransactions(txs));
+          fetchScheduledReminders().then(
+            (rems) => active && setScheduledReminders(rems)
+          );
+        }
+      );
+      subscription = listener.subscription;
+    }
+
     return () => {
       active = false;
+      subscription?.unsubscribe();
     };
   }, []);
 
@@ -327,7 +366,29 @@ export function DharmaApp() {
             </h1>
             <p className="text-xs text-stone-500">{t.subtitle}</p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setAuthOpen(true)}
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold transition ${
+                userEmail
+                  ? "bg-emerald-100 text-emerald-800"
+                  : "border border-stone-200 bg-white text-stone-700 hover:bg-stone-50"
+              }`}
+              title={userEmail || "Sign in with Email OTP"}
+            >
+              {userEmail ? (
+                <>
+                  <UserCheck className="h-3.5 w-3.5" />
+                  <span>{lang === "hi" ? "Sync" : "Synced"}</span>
+                </>
+              ) : (
+                <>
+                  <UserPlus className="h-3.5 w-3.5" />
+                  <span>{lang === "hi" ? "OTP लॉगिन" : "Sign In"}</span>
+                </>
+              )}
+            </button>
             <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800">
               <Flame className="h-3.5 w-3.5 text-amber-600" />
               {streak} {t.stats.days}
@@ -701,6 +762,13 @@ export function DharmaApp() {
         language={lang}
         partnerSharePercent={settings.partnerSharePercent}
         onSaveItems={handleSaveParsedItems}
+      />
+
+      <AuthModal
+        open={authOpen}
+        onClose={() => setAuthOpen(false)}
+        language={lang}
+        userEmail={userEmail}
       />
     </div>
   );

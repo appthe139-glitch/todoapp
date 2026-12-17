@@ -18,7 +18,14 @@ const KEYS = {
   SCHEDULED_REMINDERS: "ddt_scheduled_reminders",
 };
 
+let activeAuthUserId: string | null = null;
+
+export function setAuthenticatedUserId(userId: string | null): void {
+  activeAuthUserId = userId;
+}
+
 export function getDeviceId(): string {
+  if (activeAuthUserId) return activeAuthUserId;
   if (typeof window === "undefined") return "server";
   let id = localStorage.getItem(KEYS.DEVICE_ID);
   if (!id) {
