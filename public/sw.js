@@ -1,5 +1,12 @@
-const CACHE_NAME = "dharma-tracker-v1";
-const OFFLINE_ASSETS = ["/", "/manifest.json", "/icon-192.svg", "/icon-512.svg"];
+const CACHE_NAME = "dharma-tracker-v2";
+const OFFLINE_ASSETS = [
+  "/",
+  "/manifest.json",
+  "/icon-192.png",
+  "/icon-512.png",
+  "/icon-192.svg",
+  "/icon-512.svg",
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

@@ -44,6 +44,7 @@ import {
   TransactionType,
 } from "@/lib/types";
 import { DisciplineChecklist } from "./DisciplineChecklist";
+import { InstallPromptBanner } from "./InstallPromptBanner";
 import { ReminderSettings } from "./ReminderSettings";
 import { SchedulePlanner } from "./SchedulePlanner";
 import { VoiceMicModal } from "./VoiceMicModal";
@@ -345,6 +346,8 @@ export function DharmaApp() {
             </button>
           </div>
         </header>
+
+        <InstallPromptBanner language={lang} />
 
         {/* DASHBOARD TAB */}
         {activeTab === "dashboard" && (
