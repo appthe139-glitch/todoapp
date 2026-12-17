@@ -50,8 +50,8 @@ export function AuthModal({
       setStep("otp");
       setInfo(
         language === "hi"
-          ? `${email.trim()} पर 6-अंकों का OTP भेज दिया गया है। (स्पैम फ़ोल्डर भी देखें)`
-          : `6-digit OTP sent to ${email.trim()}. Check your inbox (and spam).`
+          ? `${email.trim()} पर लॉगिन लिंक भेज दिया गया है! ईमेल खोलकर लिंक पर टैप करें (अपने आप लॉगिन हो जाएगा), या OTP कोड मिला हो तो नीचे डालें।`
+          : `Login link sent to ${email.trim()}! Tap the link in your email to sign in automatically, or enter an OTP code below.`
       );
     } catch (err) {
       setError(
@@ -190,7 +190,7 @@ export function AuthModal({
               ) : (
                 <Mail className="h-4 w-4" />
               )}
-              {language === "hi" ? "OTP भेजें" : "Send OTP"}
+              {language === "hi" ? "लॉगिन लिंक / OTP भेजें" : "Send Login Link / OTP"}
             </button>
           </form>
         ) : (
