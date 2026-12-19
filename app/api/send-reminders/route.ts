@@ -165,6 +165,7 @@ async function handleReminders(req: NextRequest) {
     // Check custom scheduled reminders for this device
     const deviceReminders = remindersByDevice.get(sub.device_id) || [];
     for (const rem of deviceReminders) {
+      if (rem.schedule_date && rem.schedule_date !== dateStr) continue;
       const targetMinutes = parseTimeToMinutes(rem.target_time);
       const offsets: number[] = Array.isArray(rem.offsets_minutes)
         ? rem.offsets_minutes.map(Number)

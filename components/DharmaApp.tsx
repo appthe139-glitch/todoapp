@@ -6,7 +6,9 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   Bell,
+  Calendar,
   CheckSquare,
+  Clock,
   Flame,
   HandHeart,
   Home,
@@ -70,6 +72,9 @@ export function DharmaApp() {
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [todayKey, setTodayKey] = useState("");
+  const [selectedLedgerDate, setSelectedLedgerDate] = useState("");
+  const [showAllLedgerDates, setShowAllLedgerDates] = useState(false);
+  const [selectedScheduleDate, setSelectedScheduleDate] = useState("");
   const [discipline, setDiscipline] = useState<DailyDiscipline>(() =>
     createEmptyDiscipline("")
   );
@@ -111,6 +116,8 @@ export function DharmaApp() {
       if (!active) return;
       const key = getTodayKey();
       setTodayKey(key);
+      setSelectedLedgerDate((prev) => prev || key);
+      setSelectedScheduleDate((prev) => prev || key);
       setSettings(loadedSettings);
       setDisciplineMap(loadedMap);
       setDiscipline(loadedMap[key] || createEmptyDiscipline(key));
@@ -126,13 +133,32 @@ export function DharmaApp() {
 
     Promise.resolve().then(() => {
       if (!active) return;
-      setTodayKey(getTodayKey());
+      const key = getTodayKey();
+      setTodayKey(key);
+      setSelectedLedgerDate((prev) => prev || key);
+      setSelectedScheduleDate((prev) => prev || key);
       setSettings(loadLocalSettings());
       setDiscipline(loadTodayDiscipline());
       const localMap = loadLocalDisciplineMap();
       setDisciplineMap(localMap);
       setStreak(calculateStreak(localMap));
     });
+
+    // Auto-refresh at midnight when the day changes
+    const dayWatcher = setInterval(() => {
+      const current = getTodayKey();
+      setTodayKey((prev) => {
+        if (prev && prev !== current) {
+          setSelectedLedgerDate(current);
+          setSelectedScheduleDate(current);
+          setDiscipline(
+            loadLocalDisciplineMap()[current] || createEmptyDiscipline(current)
+          );
+          return current;
+        }
+        return prev;
+      });
+    }, 30000);
 
     const supabase = getSupabaseBrowserClient();
     let subscription: { unsubscribe: () => void } | null = null;
@@ -172,6 +198,7 @@ export function DharmaApp() {
 
     return () => {
       active = false;
+      clearInterval(dayWatcher);
       subscription?.unsubscribe();
     };
   }, []);
@@ -196,6 +223,7 @@ export function DharmaApp() {
 
       for (const rem of scheduledReminders) {
         if (!rem.enabled) continue;
+        if (rem.scheduleDate && rem.scheduleDate !== dateKey) continue;
         const [h, m] = rem.targetTime.split(":").map(Number);
         const targetMinutes = (h || 0) * 60 + (m || 0);
 
@@ -287,6 +315,55 @@ export function DharmaApp() {
       disciplineScore: calculateDisciplineScore(discipline),
     };
   }, [transactions, discipline, todayKey]);
+
+  const activeScheduleDate = selectedScheduleDate || todayKey;
+  const activeLedgerDate = selectedLedgerDate || todayKey;
+
+  const punctualityScore = useMemo(() => {
+    const activeItems = scheduledReminders.filter(
+      (r) => r.enabled && (!r.scheduleDate || r.scheduleDate === activeScheduleDate)
+    );
+    if (activeItems.length === 0) return 0;
+    const doneCount = activeItems.filter((r) =>
+      r.completedDates?.includes(activeScheduleDate)
+    ).length;
+    return Math.round((doneCount / activeItems.length) * 100);
+  }, [scheduledReminders, activeScheduleDate]);
+
+  const activeDisciplineForDate = useMemo(() => {
+    if (!activeScheduleDate || activeScheduleDate === todayKey) return discipline;
+    return disciplineMap[activeScheduleDate] || createEmptyDiscipline(activeScheduleDate);
+  }, [activeScheduleDate, todayKey, discipline, disciplineMap]);
+
+  const { filteredTransactions, selectedDateIncome, selectedDateExpense } = useMemo(() => {
+    const list = showAllLedgerDates
+      ? transactions
+      : transactions.filter(
+          (tx) => !activeLedgerDate || tx.createdAt.slice(0, 10) === activeLedgerDate
+        );
+    let inc = 0;
+    let exp = 0;
+    for (const tx of list) {
+      if (tx.type === "income") inc += tx.amount;
+      else if (tx.type === "expense") exp += tx.amount;
+    }
+    return {
+      filteredTransactions: list,
+      selectedDateIncome: inc,
+      selectedDateExpense: exp,
+    };
+  }, [transactions, showAllLedgerDates, activeLedgerDate]);
+
+  const formatTxTimestamp = (iso: string) => {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso.slice(0, 10);
+    return d.toLocaleString(lang === "hi" ? "hi-IN" : "en-IN", {
+      day: "2-digit",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  };
 
   const withErrorToast = async (fn: () => Promise<void>) => {
     try {
@@ -700,9 +777,66 @@ export function DharmaApp() {
 
         {/* DISCIPLINE CHECKLIST & SCHEDULE TAB */}
         {activeTab === "discipline" && (
-          <div className="space-y-6">
+          <div className="space-y-5">
+            {/* Date Picker + 3-Pillar Scoreboard (Discipline, Punctuality, Consistency) */}
+            <div className="rounded-3xl border border-stone-200/80 bg-white p-4 shadow-2xs space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Calendar className="h-4 w-4 text-amber-600" />
+                  <span className="text-xs font-semibold text-stone-800">
+                    {lang === "hi" ? "तारीख चुनें:" : "Schedule Date:"}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="date"
+                    value={activeScheduleDate}
+                    onChange={(e) => setSelectedScheduleDate(e.target.value)}
+                    className="rounded-xl border border-stone-200 bg-stone-50 px-2.5 py-1 text-xs font-semibold text-stone-900"
+                  />
+                  {activeScheduleDate !== todayKey && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedScheduleDate(todayKey)}
+                      className="rounded-xl bg-amber-100 px-2.5 py-1 text-[11px] font-semibold text-amber-900"
+                    >
+                      {lang === "hi" ? "आज" : "Today"}
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <div className="rounded-2xl bg-amber-50 p-2.5 text-center">
+                  <p className="text-[10px] font-medium text-amber-800">
+                    {lang === "hi" ? "डिसिप्लिन" : "Discipline"}
+                  </p>
+                  <p className="mt-0.5 text-base font-bold text-amber-950">
+                    {calculateDisciplineScore(activeDisciplineForDate)}%
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-emerald-50 p-2.5 text-center">
+                  <p className="text-[10px] font-medium text-emerald-800">
+                    {lang === "hi" ? "पंक्चुअलिटी" : "Punctuality"}
+                  </p>
+                  <p className="mt-0.5 text-base font-bold text-emerald-950">
+                    {punctualityScore}%
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-indigo-50 p-2.5 text-center">
+                  <p className="text-[10px] font-medium text-indigo-800">
+                    {lang === "hi" ? "कंसिस्टेंसी" : "Consistency"}
+                  </p>
+                  <p className="mt-0.5 text-base font-bold text-indigo-950">
+                    {streak} {t.stats.days}
+                  </p>
+                </div>
+              </div>
+            </div>
+
             <SchedulePlanner
               reminders={scheduledReminders}
+              selectedDate={activeScheduleDate}
               language={lang}
               onSave={handleSaveReminder}
               onSaveMany={handleSaveManyReminders}
@@ -710,7 +844,7 @@ export function DharmaApp() {
             />
             <FocusTimer language={lang} />
             <DisciplineChecklist
-              discipline={discipline}
+              discipline={activeDisciplineForDate}
               language={lang}
               onChange={handleDisciplineChange}
             />
@@ -792,16 +926,85 @@ export function DharmaApp() {
               </button>
             </form>
 
-            <div className="rounded-3xl border border-stone-200/80 bg-white p-4 shadow-2xs space-y-2.5">
-              <h2 className="text-sm font-semibold text-stone-900">
-                {t.ledger.recentTransactions}
-              </h2>
-              {transactions.length === 0 ? (
+            <div className="rounded-3xl border border-stone-200/80 bg-white p-4 shadow-2xs space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <Calendar className="h-4 w-4 text-amber-600" />
+                  <h2 className="text-sm font-semibold text-stone-900">
+                    {lang === "hi" ? "दिनांक-वार हिसाब" : "Date-wise Ledger"}
+                  </h2>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="date"
+                    value={activeLedgerDate}
+                    onChange={(e) => {
+                      setSelectedLedgerDate(e.target.value);
+                      setShowAllLedgerDates(false);
+                    }}
+                    className="rounded-xl border border-stone-200 bg-stone-50 px-2.5 py-1 text-xs font-semibold text-stone-900"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedLedgerDate(todayKey);
+                      setShowAllLedgerDates(false);
+                    }}
+                    className={`rounded-xl px-2.5 py-1 text-[11px] font-semibold ${
+                      !showAllLedgerDates && activeLedgerDate === todayKey
+                        ? "bg-amber-600 text-white"
+                        : "bg-stone-100 text-stone-700"
+                    }`}
+                  >
+                    {lang === "hi" ? "आज" : "Today"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowAllLedgerDates((v) => !v)}
+                    className={`rounded-xl px-2.5 py-1 text-[11px] font-semibold ${
+                      showAllLedgerDates
+                        ? "bg-stone-900 text-white"
+                        : "bg-stone-100 text-stone-700"
+                    }`}
+                  >
+                    {lang === "hi" ? "सभी" : "All"}
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 rounded-2xl bg-stone-50 p-2.5 text-center text-xs">
+                <div>
+                  <span className="text-[10px] text-stone-500">
+                    {t.stats.todayIncome}
+                  </span>
+                  <p className="font-bold text-emerald-700">
+                    ₹{selectedDateIncome.toLocaleString("en-IN")}
+                  </p>
+                </div>
+                <div>
+                  <span className="text-[10px] text-stone-500">
+                    {t.stats.todayExpense}
+                  </span>
+                  <p className="font-bold text-rose-700">
+                    ₹{selectedDateExpense.toLocaleString("en-IN")}
+                  </p>
+                </div>
+                <div>
+                  <span className="text-[10px] text-stone-500">
+                    {t.stats.netBalance}
+                  </span>
+                  <p className="font-bold text-stone-900">
+                    ₹{(selectedDateIncome - selectedDateExpense).toLocaleString("en-IN")}
+                  </p>
+                </div>
+              </div>
+
+              {filteredTransactions.length === 0 ? (
                 <p className="py-6 text-center text-xs text-stone-400">
                   {t.ledger.noTransactions}
                 </p>
               ) : (
-                transactions.map((tx) => (
+                filteredTransactions.map((tx) => (
                   <div
                     key={tx.id}
                     className="flex items-center justify-between rounded-2xl bg-stone-50 px-3 py-2.5"
@@ -811,6 +1014,10 @@ export function DharmaApp() {
                         {tx.category}
                       </p>
                       <p className="text-[11px] text-stone-500">{tx.note}</p>
+                      <p className="mt-0.5 inline-flex items-center gap-1 text-[10px] text-stone-400">
+                        <Clock className="h-2.5 w-2.5" />
+                        {formatTxTimestamp(tx.createdAt)}
+                      </p>
                       {tx.partnerShareAmount > 0 && (
                         <p className="text-[10px] font-medium text-amber-700">
                           {t.ledger.partnerCut}: ₹
@@ -823,7 +1030,9 @@ export function DharmaApp() {
                         className={`text-sm font-bold ${
                           tx.type === "income"
                             ? "text-emerald-700"
-                            : "text-rose-700"
+                            : tx.type === "seva"
+                              ? "text-amber-700"
+                              : "text-rose-700"
                         }`}
                       >
                         {tx.type === "income" ? "+" : "-"}₹

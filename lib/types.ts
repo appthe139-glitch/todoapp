@@ -50,6 +50,8 @@ export interface ScheduledReminder {
   title: string;
   targetTime: string; // "HH:MM" 24-hour format
   offsetsMinutes: number[]; // e.g. [30, 15, 10, 5, 2, 0]
+  scheduleDate?: string | null; // null = daily recurring, "YYYY-MM-DD" = specific date
+  completedDates?: string[]; // ["YYYY-MM-DD", ...]
   enabled: boolean;
   createdAt: string;
 }

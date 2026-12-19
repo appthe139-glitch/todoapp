@@ -4,7 +4,10 @@ import { useRef, useState } from "react";
 import {
   AlarmClock,
   Bell,
+  Calendar,
   Check,
+  CheckCircle2,
+  Circle,
   Loader2,
   Mic,
   MicOff,
@@ -52,6 +55,7 @@ const AVAILABLE_OFFSETS = [
 
 interface SchedulePlannerProps {
   reminders: ScheduledReminder[];
+  selectedDate: string;
   language: Language;
   onSave: (
     item: Omit<ScheduledReminder, "id" | "createdAt"> & { id?: string }
@@ -64,12 +68,14 @@ interface SchedulePlannerProps {
 
 export function SchedulePlanner({
   reminders,
+  selectedDate,
   language,
   onSave,
   onSaveMany,
   onDelete,
 }: SchedulePlannerProps) {
   const [mode, setMode] = useState<"voice" | "manual">("voice");
+  const [repeatScope, setRepeatScope] = useState<"daily" | "date">("daily");
   const [speechLang, setSpeechLang] = useState<"hi-IN" | "en-IN">(
     language === "hi" ? "hi-IN" : "en-IN"
   );
@@ -108,6 +114,8 @@ export function SchedulePlanner({
         title: title.trim(),
         targetTime,
         offsetsMinutes: offsets,
+        scheduleDate: repeatScope === "date" ? selectedDate : null,
+        completedDates: [],
         enabled: true,
       });
       setTitle("");
@@ -214,6 +222,8 @@ export function SchedulePlanner({
           targetTime: item.targetTime,
           offsetsMinutes:
             selectedOffsets.length > 0 ? selectedOffsets : item.offsetsMinutes,
+          scheduleDate: repeatScope === "date" ? selectedDate : null,
+          completedDates: [],
           enabled: true,
         }))
       );
@@ -275,6 +285,33 @@ export function SchedulePlanner({
           >
             <Plus className="h-3.5 w-3.5" />
             {language === "hi" ? "टाइप करके जोड़ें" : "Manual Entry"}
+          </button>
+        </div>
+
+        {/* Daily vs Specific Date Toggle */}
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setRepeatScope("daily")}
+            className={`flex-1 rounded-xl py-1.5 text-[11px] font-semibold border transition ${
+              repeatScope === "daily"
+                ? "border-amber-500 bg-amber-50 text-amber-900"
+                : "border-stone-200 bg-stone-50 text-stone-600"
+            }`}
+          >
+            {language === "hi" ? "🔁 रोज़ाना (Daily)" : "🔁 Daily Recurring"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setRepeatScope("date")}
+            className={`flex-1 flex items-center justify-center gap-1 rounded-xl py-1.5 text-[11px] font-semibold border transition ${
+              repeatScope === "date"
+                ? "border-amber-500 bg-amber-50 text-amber-900"
+                : "border-stone-200 bg-stone-50 text-stone-600"
+            }`}
+          >
+            <Calendar className="h-3 w-3" />
+            {language === "hi" ? `सिर्फ ${selectedDate}` : `Only ${selectedDate}`}
           </button>
         </div>
 
@@ -497,88 +534,145 @@ export function SchedulePlanner({
         )}
       </div>
 
-      {/* Scheduled Items List */}
+      {/* Scheduled Items List for Selected Date */}
       <div className="space-y-2.5">
-        {reminders.length === 0 ? (
+        {reminders.filter(
+          (rem) => !rem.scheduleDate || rem.scheduleDate === selectedDate
+        ).length === 0 ? (
           <div className="rounded-3xl border border-dashed border-stone-200 bg-white/60 p-5 text-center text-xs text-stone-400">
             {language === "hi"
-              ? "अभी कोई कस्टम शेड्यूल नहीं है। ऊपर बोलकर या टाइप करके जोड़ें।"
-              : "No custom schedule yet. Speak or type your daily routine above."}
+              ? "इस तारीख के लिए कोई शेड्यूल नहीं है। ऊपर बोलकर या टाइप करके जोड़ें।"
+              : "No schedule for this date. Speak or type your routine above."}
           </div>
         ) : (
-          reminders.map((rem) => (
-            <div
-              key={rem.id}
-              className={`rounded-3xl border p-3.5 transition ${
-                rem.enabled
-                  ? "border-stone-200/80 bg-white shadow-2xs"
-                  : "border-stone-200/50 bg-stone-50 opacity-70"
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5">
-                  <span className="rounded-xl bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-900">
-                    {rem.targetTime}
-                  </span>
-                  <span className="text-sm font-semibold text-stone-900">
-                    {rem.title}
-                  </span>
-                </div>
+          reminders
+            .filter(
+              (rem) => !rem.scheduleDate || rem.scheduleDate === selectedDate
+            )
+            .map((rem) => {
+              const isDoneForDate = Boolean(
+                rem.completedDates?.includes(selectedDate)
+              );
 
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onSave({
-                        id: rem.id,
-                        title: rem.title,
-                        targetTime: rem.targetTime,
-                        offsetsMinutes: rem.offsetsMinutes,
-                        enabled: !rem.enabled,
-                      })
-                    }
-                    className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${
-                      rem.enabled
-                        ? "bg-emerald-100 text-emerald-800"
-                        : "bg-stone-200 text-stone-600"
-                    }`}
-                  >
-                    {rem.enabled
-                      ? language === "hi"
-                        ? "चालू"
-                        : "ON"
-                      : language === "hi"
-                        ? "बंद"
-                        : "OFF"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onDelete(rem.id)}
-                    className="rounded-lg p-1 text-stone-400 hover:bg-stone-100 hover:text-rose-600"
-                    aria-label="Delete schedule"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
+              const toggleCompleteForDate = () => {
+                const current = rem.completedDates || [];
+                const nextDates = isDoneForDate
+                  ? current.filter((d) => d !== selectedDate)
+                  : [...current, selectedDate];
+                onSave({
+                  id: rem.id,
+                  title: rem.title,
+                  targetTime: rem.targetTime,
+                  offsetsMinutes: rem.offsetsMinutes,
+                  scheduleDate: rem.scheduleDate ?? null,
+                  completedDates: nextDates,
+                  enabled: rem.enabled,
+                });
+              };
 
-              <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                <Bell className="h-3 w-3 text-amber-600" />
-                {rem.offsetsMinutes.map((off) => (
-                  <span
-                    key={off}
-                    className="rounded-full bg-stone-100 px-2 py-0.5 text-[10px] font-medium text-stone-700"
-                  >
-                    {off === 0
-                      ? language === "hi"
-                        ? "ठीक समय"
-                        : "On time"
-                      : `${off}m`}
-                  </span>
-                ))}
-              </div>
-            </div>
-          ))
+              return (
+                <div
+                  key={rem.id}
+                  className={`rounded-3xl border p-3.5 transition ${
+                    isDoneForDate
+                      ? "border-emerald-200 bg-emerald-50/70"
+                      : rem.enabled
+                        ? "border-stone-200/80 bg-white shadow-2xs"
+                        : "border-stone-200/50 bg-stone-50 opacity-70"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <button
+                        type="button"
+                        onClick={toggleCompleteForDate}
+                        className="shrink-0"
+                        aria-label="Mark scheduled task complete"
+                      >
+                        {isDoneForDate ? (
+                          <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+                        ) : (
+                          <Circle className="h-5 w-5 text-stone-300" />
+                        )}
+                      </button>
+                      <span className="rounded-xl bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-900 shrink-0">
+                        {rem.targetTime}
+                      </span>
+                      <span
+                        className={`truncate text-sm font-semibold ${
+                          isDoneForDate
+                            ? "line-through text-stone-400"
+                            : "text-stone-900"
+                        }`}
+                      >
+                        {rem.title}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onSave({
+                            id: rem.id,
+                            title: rem.title,
+                            targetTime: rem.targetTime,
+                            offsetsMinutes: rem.offsetsMinutes,
+                            scheduleDate: rem.scheduleDate ?? null,
+                            completedDates: rem.completedDates ?? [],
+                            enabled: !rem.enabled,
+                          })
+                        }
+                        className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${
+                          rem.enabled
+                            ? "bg-emerald-100 text-emerald-800"
+                            : "bg-stone-200 text-stone-600"
+                        }`}
+                      >
+                        {rem.enabled
+                          ? language === "hi"
+                            ? "चालू"
+                            : "ON"
+                          : language === "hi"
+                            ? "बंद"
+                            : "OFF"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDelete(rem.id)}
+                        className="rounded-lg p-1 text-stone-400 hover:bg-stone-100 hover:text-rose-600"
+                        aria-label="Delete schedule"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-7">
+                    <Bell className="h-3 w-3 text-amber-600" />
+                    <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-800">
+                      {rem.scheduleDate
+                        ? rem.scheduleDate
+                        : language === "hi"
+                          ? "रोज़ाना"
+                          : "Daily"}
+                    </span>
+                    {rem.offsetsMinutes.map((off) => (
+                      <span
+                        key={off}
+                        className="rounded-full bg-stone-100 px-2 py-0.5 text-[10px] font-medium text-stone-700"
+                      >
+                        {off === 0
+                          ? language === "hi"
+                            ? "ठीक समय"
+                            : "On time"
+                          : `${off}m`}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              );
+            })
         )}
       </div>
     </div>

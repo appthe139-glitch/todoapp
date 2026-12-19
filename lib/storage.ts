@@ -341,6 +341,10 @@ export async function fetchScheduledReminders(): Promise<ScheduledReminder[]> {
     offsetsMinutes: Array.isArray(row.offsets_minutes)
       ? row.offsets_minutes.map(Number)
       : [15, 5, 0],
+    scheduleDate: row.schedule_date || null,
+    completedDates: Array.isArray(row.completed_dates)
+      ? row.completed_dates
+      : [],
     enabled: Boolean(row.enabled),
     createdAt: row.created_at,
   }));
@@ -369,6 +373,8 @@ export async function saveScheduledReminder(
     title: item.title,
     targetTime: item.targetTime,
     offsetsMinutes: [...item.offsetsMinutes].sort((a, b) => b - a),
+    scheduleDate: item.scheduleDate ?? null,
+    completedDates: item.completedDates ?? [],
     enabled: item.enabled,
     createdAt: new Date().toISOString(),
   };
@@ -398,6 +404,8 @@ export async function saveScheduledReminder(
         title: record.title,
         target_time: record.targetTime,
         offsets_minutes: record.offsetsMinutes,
+        schedule_date: record.scheduleDate,
+        completed_dates: record.completedDates,
         enabled: record.enabled,
       },
       { onConflict: "id" }

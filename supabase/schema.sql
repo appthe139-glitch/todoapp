@@ -92,6 +92,8 @@ create table if not exists public.scheduled_reminders (
   title text not null,
   target_time text not null,
   offsets_minutes integer[] not null default '{30,15,5,2,0}',
+  schedule_date text,
+  completed_dates text[] not null default '{}',
   enabled boolean not null default true,
   last_sent_key text,
   created_at timestamptz not null default now()
