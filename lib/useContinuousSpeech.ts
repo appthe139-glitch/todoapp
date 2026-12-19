@@ -64,6 +64,7 @@ export function useContinuousSpeech({
   const baseTextRef = useRef("");
   const sessionFinalRef = useRef("");
   const restartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const spawnRef = useRef<() => void>(() => {});
   const langRef = useRef(lang);
   const onTranscriptRef = useRef(onTranscriptChange);
   const onErrorRef = useRef(onError);
@@ -147,7 +148,7 @@ export function useContinuousSpeech({
 
       if (!userStoppedRef.current) {
         restartTimerRef.current = setTimeout(() => {
-          spawnSession();
+          spawnRef.current();
         }, 120);
       } else {
         setListening(false);
@@ -162,6 +163,10 @@ export function useContinuousSpeech({
       setListening(false);
     }
   }, []);
+
+  useEffect(() => {
+    spawnRef.current = spawnSession;
+  }, [spawnSession]);
 
   const start = useCallback(
     (initialText = "") => {
