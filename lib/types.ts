@@ -1,6 +1,6 @@
 export type Language = "hi" | "en";
 
-export type TransactionType = "income" | "expense";
+export type TransactionType = "income" | "expense" | "seva";
 
 export interface Transaction {
   id: string;

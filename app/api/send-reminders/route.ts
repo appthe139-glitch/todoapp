@@ -55,13 +55,13 @@ function isWithinWindow(
 function formatReminderMessage(title: string, targetTime: string, offsetMinutes: number) {
   if (offsetMinutes === 0) {
     return {
-      title: `🔔 समय हो गया (${targetTime}) — ${title}`,
-      body: `अभी ${title} करने का समय है!`,
+      title: `🔔 अभी का काम (${targetTime}): ${title}`,
+      body: `समय हो गया है! अभी "${title}" शुरू करें।`,
     };
   }
   return {
-    title: `⏰ ${offsetMinutes} मिनट बाकी — ${title}`,
-    body: `${targetTime} बजे "${title}" का समय तय है। तैयार हो जाएँ!`,
+    title: `⏰ ${offsetMinutes} मिनट बाकी — ${title} (${targetTime})`,
+    body: `${targetTime} बजे "${title}" करना है। ${offsetMinutes} मिनट में तैयार हो जाएँ।`,
   };
 }
 

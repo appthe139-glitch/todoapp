@@ -15,17 +15,22 @@ import {
   Trash2,
   UserCheck,
   UserPlus,
+  Volume2,
   Wallet,
   X,
 } from "lucide-react";
+import { playLoudChime, speakReminder } from "@/lib/alertSound";
 import { COPY } from "@/lib/i18n";
 import {
   addTransactions,
   calculateStreak,
   deleteScheduledReminder,
   deleteTransaction,
+  fetchDisciplineMap,
   fetchScheduledReminders,
   fetchTransactions,
+  fetchUserSettings,
+  getDeviceId,
   loadLocalDisciplineMap,
   loadLocalSettings,
   loadTodayDiscipline,
@@ -47,11 +52,15 @@ import {
   Transaction,
   TransactionType,
 } from "@/lib/types";
+import { AnalyticsPanel } from "./AnalyticsPanel";
 import { AuthModal } from "./AuthModal";
 import { DisciplineChecklist } from "./DisciplineChecklist";
+import { FocusTimer } from "./FocusTimer";
 import { InstallPromptBanner } from "./InstallPromptBanner";
+import { OnboardingModal } from "./OnboardingModal";
 import { ReminderSettings } from "./ReminderSettings";
 import { SchedulePlanner } from "./SchedulePlanner";
+import { SevaPayoutModal } from "./SevaPayoutModal";
 import { VoiceMicModal } from "./VoiceMicModal";
 
 type TabId = "dashboard" | "discipline" | "ledger" | "reminders";
@@ -66,15 +75,22 @@ export function DharmaApp() {
   );
   const [streak, setStreak] = useState(0);
   const [micOpen, setMicOpen] = useState(false);
+  const [sevaOpen, setSevaOpen] = useState(false);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
   const [authChecked, setAuthChecked] = useState(false);
   const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [disciplineMap, setDisciplineMap] = useState<
+    Record<string, DailyDiscipline>
+  >({});
   const [scheduledReminders, setScheduledReminders] = useState<
     ScheduledReminder[]
   >([]);
   const [activePopup, setActivePopup] = useState<{
     title: string;
     body: string;
+    speakText: string;
   } | null>(null);
 
   // Manual entry form state
@@ -85,19 +101,37 @@ export function DharmaApp() {
 
   useEffect(() => {
     let active = true;
+    const syncAll = async () => {
+      const [loadedSettings, loadedMap, txs, rems] = await Promise.all([
+        fetchUserSettings(),
+        fetchDisciplineMap(),
+        fetchTransactions(),
+        fetchScheduledReminders(),
+      ]);
+      if (!active) return;
+      const key = getTodayKey();
+      setTodayKey(key);
+      setSettings(loadedSettings);
+      setDisciplineMap(loadedMap);
+      setDiscipline(loadedMap[key] || createEmptyDiscipline(key));
+      setStreak(calculateStreak(loadedMap));
+      setTransactions(txs);
+      setScheduledReminders(rems);
+
+      const onboardedKey = `ddt_onboarded_${getDeviceId()}`;
+      if (!localStorage.getItem(onboardedKey)) {
+        setOnboardingOpen(true);
+      }
+    };
+
     Promise.resolve().then(() => {
       if (!active) return;
       setTodayKey(getTodayKey());
       setSettings(loadLocalSettings());
       setDiscipline(loadTodayDiscipline());
-      setStreak(calculateStreak(loadLocalDisciplineMap()));
-    });
-
-    fetchTransactions().then((txs) => {
-      if (active) setTransactions(txs);
-    });
-    fetchScheduledReminders().then((rems) => {
-      if (active) setScheduledReminders(rems);
+      const localMap = loadLocalDisciplineMap();
+      setDisciplineMap(localMap);
+      setStreak(calculateStreak(localMap));
     });
 
     const supabase = getSupabaseBrowserClient();
@@ -110,10 +144,7 @@ export function DharmaApp() {
         setUserEmail(user?.email ?? null);
         setAuthChecked(true);
         if (user?.id) {
-          fetchTransactions().then((txs) => active && setTransactions(txs));
-          fetchScheduledReminders().then(
-            (rems) => active && setScheduledReminders(rems)
-          );
+          syncAll().catch(() => {});
         }
       });
 
@@ -124,15 +155,19 @@ export function DharmaApp() {
           setAuthenticatedUserId(user?.id ?? null);
           setUserEmail(user?.email ?? null);
           setAuthChecked(true);
-          fetchTransactions().then((txs) => active && setTransactions(txs));
-          fetchScheduledReminders().then(
-            (rems) => active && setScheduledReminders(rems)
-          );
+          if (user?.id) {
+            syncAll().catch(() => {});
+          }
         }
       );
       subscription = listener.subscription;
     } else {
-      Promise.resolve().then(() => active && setAuthChecked(true));
+      Promise.resolve().then(() => {
+        if (active) {
+          setAuthChecked(true);
+          syncAll().catch(() => {});
+        }
+      });
     }
 
     return () => {
@@ -144,30 +179,6 @@ export function DharmaApp() {
   // Precision client-side scheduler for exact pre-reminders (2m, 5m, 10m, 15m, 30m, 0m)
   useEffect(() => {
     if (scheduledReminders.length === 0) return;
-
-    const playChime = () => {
-      try {
-        const AudioCtx =
-          window.AudioContext ||
-          (window as unknown as { webkitAudioContext: typeof AudioContext })
-            .webkitAudioContext;
-        if (!AudioCtx) return;
-        const ctx = new AudioCtx();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(660, ctx.currentTime);
-        osc.frequency.setValueAtTime(880, ctx.currentTime + 0.15);
-        gain.gain.setValueAtTime(0.15, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.5);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start();
-        osc.stop(ctx.currentTime + 0.5);
-      } catch {
-        // Ignore audio errors if blocked by autoplay policy
-      }
-    };
 
     const checkSchedule = async () => {
       const now = new Date();
@@ -200,18 +211,27 @@ export function DharmaApp() {
 
           const title =
             offset === 0
-              ? `🔔 समय हो गया (${rem.targetTime}) — ${rem.title}`
+              ? `🔔 अभी का काम (${rem.targetTime}): ${rem.title}`
               : `⏰ ${offset} मिनट बाकी — ${rem.title}`;
           const body =
             offset === 0
-              ? `अभी "${rem.title}" करने का समय है!`
-              : `${rem.targetTime} बजे "${rem.title}" का समय तय है।`;
+              ? `समय हो गया है! अभी "${rem.title}" शुरू करें।`
+              : `${rem.targetTime} बजे "${rem.title}" करना है। तैयार हो जाएँ।`;
+          const speakText =
+            settings.language === "hi"
+              ? offset === 0
+                ? `ध्यान दें। अभी ${rem.title} करने का समय हो गया है।`
+                : `ध्यान दें। ${offset} मिनट बाद ${rem.title} का समय है।`
+              : offset === 0
+                ? `Reminder. It is time for ${rem.title}.`
+                : `Reminder. ${offset} minutes until ${rem.title}.`;
 
-          setActivePopup({ title, body });
+          setActivePopup({ title, body, speakText });
           if (typeof navigator !== "undefined" && navigator.vibrate) {
             navigator.vibrate([250, 100, 250, 100, 300]);
           }
-          playChime();
+          playLoudChime();
+          speakReminder(speakText, settings.language);
 
           if (
             typeof window !== "undefined" &&
@@ -222,7 +242,7 @@ export function DharmaApp() {
               const reg = await navigator.serviceWorker.ready;
               await reg.showNotification(title, {
                 body,
-                icon: "/icon-192.svg",
+                icon: "/icon-192.png",
                 tag: `rem-${rem.id}-${offset}`,
                 requireInteraction: true,
               });
@@ -237,7 +257,7 @@ export function DharmaApp() {
     checkSchedule();
     const timer = setInterval(checkSchedule, 15000);
     return () => clearInterval(timer);
-  }, [scheduledReminders]);
+  }, [scheduledReminders, settings.language]);
 
   const lang = settings.language;
   const t = COPY[lang];
@@ -245,13 +265,16 @@ export function DharmaApp() {
   const stats = useMemo(() => {
     let todayIncome = 0;
     let todayExpense = 0;
-    let totalPartnerFund = 0;
+    let earnedPartnerFund = 0;
+    let totalSevaPaid = 0;
 
     for (const tx of transactions) {
-      totalPartnerFund += tx.partnerShareAmount || 0;
+      earnedPartnerFund += tx.partnerShareAmount || 0;
+      if (tx.type === "seva") totalSevaPaid += tx.amount;
+
       if (todayKey && tx.createdAt.slice(0, 10) === todayKey) {
         if (tx.type === "income") todayIncome += tx.amount;
-        else todayExpense += tx.amount;
+        else if (tx.type === "expense") todayExpense += tx.amount;
       }
     }
 
@@ -259,22 +282,38 @@ export function DharmaApp() {
       todayIncome,
       todayExpense,
       netBalance: todayIncome - todayExpense,
-      totalPartnerFund,
+      totalPartnerFund: Math.max(0, earnedPartnerFund - totalSevaPaid),
+      totalSevaPaid,
       disciplineScore: calculateDisciplineScore(discipline),
     };
   }, [transactions, discipline, todayKey]);
 
+  const withErrorToast = async (fn: () => Promise<void>) => {
+    try {
+      setSyncError(null);
+      await fn();
+    } catch (err) {
+      setSyncError(
+        err instanceof Error
+          ? err.message
+          : lang === "hi"
+            ? "डेटा सेव करने में त्रुटि आई"
+            : "Failed to sync data"
+      );
+    }
+  };
+
   const handleUpdateSettings = async (next: AppSettings) => {
     setSettings(next);
-    await saveSettings(next);
+    await withErrorToast(() => saveSettings(next));
   };
 
   const handleDisciplineChange = async (next: DailyDiscipline) => {
     setDiscipline(next);
-    await saveTodayDiscipline(next);
-    const map = loadLocalDisciplineMap();
-    map[next.date] = next;
-    setStreak(calculateStreak(map));
+    const updatedMap = { ...disciplineMap, [next.date]: next };
+    setDisciplineMap(updatedMap);
+    setStreak(calculateStreak(updatedMap));
+    await withErrorToast(() => saveTodayDiscipline(next));
   };
 
   const handleSaveParsedItems = async (items: ParsedVoiceItem[]) => {
@@ -285,8 +324,36 @@ export function DharmaApp() {
           ? Math.round((item.amount * settings.partnerSharePercent) / 100)
           : 0,
     }));
-    const updated = await addTransactions(prepared);
-    setTransactions(updated);
+    await withErrorToast(async () => {
+      const updated = await addTransactions(prepared);
+      setTransactions(updated);
+    });
+  };
+
+  const handleSaveSeva = async (amount: number, note: string) => {
+    await withErrorToast(async () => {
+      const updated = await addTransactions([
+        {
+          type: "seva",
+          amount,
+          category: "Seva / Daan",
+          note,
+          partnerShareAmount: 0,
+        },
+      ]);
+      setTransactions(updated);
+    });
+  };
+
+  const handleSnoozePopup = () => {
+    if (!activePopup) return;
+    const snap = activePopup;
+    setActivePopup(null);
+    setTimeout(() => {
+      setActivePopup(snap);
+      playLoudChime();
+      speakReminder(snap.speakText, lang);
+    }, 5 * 60 * 1000);
   };
 
   const handleManualSubmit = async (e: React.FormEvent) => {
@@ -364,21 +431,65 @@ export function DharmaApp() {
       {/* In-App Pop-up Alert Banner */}
       {activePopup && (
         <div className="fixed top-3 inset-x-0 z-50 mx-auto max-w-md px-4">
-          <div className="flex items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 shadow-xl">
-            <AlarmClock className="h-5 w-5 shrink-0 text-amber-700 mt-0.5 animate-bounce" />
-            <div className="flex-1">
-              <p className="text-sm font-bold text-amber-950">
-                {activePopup.title}
-              </p>
-              <p className="mt-0.5 text-xs text-amber-900">{activePopup.body}</p>
+          <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 shadow-2xl space-y-2.5">
+            <div className="flex items-start gap-3">
+              <AlarmClock className="h-5 w-5 shrink-0 text-amber-700 mt-0.5 animate-bounce" />
+              <div className="flex-1">
+                <p className="text-sm font-bold text-amber-950">
+                  {activePopup.title}
+                </p>
+                <p className="mt-0.5 text-xs text-amber-900">{activePopup.body}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActivePopup(null)}
+                className="rounded-full p-1 text-amber-800 hover:bg-amber-200/60"
+                aria-label="Dismiss alert"
+              >
+                <X className="h-4 w-4" />
+              </button>
             </div>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  playLoudChime();
+                  speakReminder(activePopup.speakText, lang);
+                }}
+                className="inline-flex items-center gap-1 rounded-xl border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-900"
+              >
+                <Volume2 className="h-3 w-3" />
+                {lang === "hi" ? "फिर सुनें" : "Replay"}
+              </button>
+              <button
+                type="button"
+                onClick={handleSnoozePopup}
+                className="rounded-xl border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-900"
+              >
+                {lang === "hi" ? "5m बाद याद दिलाएँ" : "Snooze 5m"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setActivePopup(null)}
+                className="rounded-xl bg-amber-600 px-3 py-1 text-[11px] font-semibold text-white"
+              >
+                {lang === "hi" ? "ठीक है" : "Got it"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {syncError && (
+        <div className="mx-auto max-w-lg px-4 pt-3">
+          <div className="flex items-center justify-between rounded-2xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs text-rose-800">
+            <span>{syncError}</span>
             <button
               type="button"
-              onClick={() => setActivePopup(null)}
-              className="rounded-full p-1 text-amber-800 hover:bg-amber-200/60"
-              aria-label="Dismiss alert"
+              onClick={() => setSyncError(null)}
+              className="font-semibold underline ml-2"
             >
-              <X className="h-4 w-4" />
+              ×
             </button>
           </div>
         </div>
@@ -449,13 +560,24 @@ export function DharmaApp() {
                     {t.stats.partnerFund} ({settings.partnerSharePercent}%)
                   </span>
                 </div>
-                <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-semibold">
-                  Seva / Daan
-                </span>
+                <button
+                  type="button"
+                  onClick={() => setSevaOpen(true)}
+                  className="rounded-full bg-white/25 px-3 py-1 text-[11px] font-semibold hover:bg-white/35 transition"
+                >
+                  {lang === "hi" ? "+ दान दर्ज करें" : "+ Log Seva"}
+                </button>
               </div>
               <p className="mt-2 text-3xl font-bold tracking-tight">
                 ₹{stats.totalPartnerFund.toLocaleString("en-IN")}
               </p>
+              {stats.totalSevaPaid > 0 && (
+                <p className="mt-1 text-[11px] text-amber-100">
+                  {lang === "hi"
+                    ? `अब तक कुल सेवा / दान किया: ₹${stats.totalSevaPaid.toLocaleString("en-IN")}`
+                    : `Total Seva donated so far: ₹${stats.totalSevaPaid.toLocaleString("en-IN")}`}
+                </p>
+              )}
             </div>
 
             {/* Income / Expense / Net Grid */}
@@ -586,6 +708,7 @@ export function DharmaApp() {
               onSaveMany={handleSaveManyReminders}
               onDelete={handleDeleteReminder}
             />
+            <FocusTimer language={lang} />
             <DisciplineChecklist
               discipline={discipline}
               language={lang}
@@ -597,6 +720,13 @@ export function DharmaApp() {
         {/* LEDGER TAB */}
         {activeTab === "ledger" && (
           <div className="space-y-4">
+            <AnalyticsPanel
+              transactions={transactions}
+              disciplineMap={disciplineMap}
+              language={lang}
+              totalPartnerFund={stats.totalPartnerFund}
+              totalSevaPaid={stats.totalSevaPaid}
+            />
             <form
               onSubmit={handleManualSubmit}
               className="rounded-3xl border border-stone-200/80 bg-white p-4 shadow-2xs space-y-3"
@@ -796,6 +926,23 @@ export function DharmaApp() {
         onClose={() => setAuthOpen(false)}
         language={lang}
         userEmail={userEmail}
+      />
+
+      <SevaPayoutModal
+        open={sevaOpen}
+        onClose={() => setSevaOpen(false)}
+        language={lang}
+        availableBalance={stats.totalPartnerFund}
+        onSaveSeva={handleSaveSeva}
+      />
+
+      <OnboardingModal
+        open={onboardingOpen}
+        onClose={() => {
+          setOnboardingOpen(false);
+          localStorage.setItem(`ddt_onboarded_${getDeviceId()}`, "1");
+        }}
+        language={lang}
       />
     </div>
   );

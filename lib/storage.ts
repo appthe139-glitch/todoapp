@@ -38,10 +38,15 @@ export function getDeviceId(): string {
   return id;
 }
 
+function scopedKey(base: string): string {
+  if (typeof window === "undefined") return base;
+  return `${base}_${getDeviceId()}`;
+}
+
 export function loadLocalSettings(): AppSettings {
   if (typeof window === "undefined") return DEFAULT_SETTINGS;
   try {
-    const raw = localStorage.getItem(KEYS.SETTINGS);
+    const raw = localStorage.getItem(scopedKey(KEYS.SETTINGS));
     if (!raw) return DEFAULT_SETTINGS;
     return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
   } catch {
@@ -49,15 +54,45 @@ export function loadLocalSettings(): AppSettings {
   }
 }
 
+export async function fetchUserSettings(): Promise<AppSettings> {
+  const local = loadLocalSettings();
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase) return local;
+
+  const deviceId = getDeviceId();
+  const { data, error } = await supabase
+    .from("user_settings")
+    .select("*")
+    .eq("device_id", deviceId)
+    .maybeSingle();
+
+  if (error || !data) return local;
+
+  const mapped: AppSettings = {
+    partnerSharePercent: Number(data.partner_share_percent ?? 10),
+    morningTime: data.morning_time || "07:00",
+    afternoonTime: data.afternoon_time || "14:00",
+    nightTime: data.night_time || "21:30",
+    timezone: data.timezone || "Asia/Kolkata",
+    notificationsEnabled: local.notificationsEnabled,
+    language: data.language === "en" ? "en" : "hi",
+  };
+
+  if (typeof window !== "undefined") {
+    localStorage.setItem(scopedKey(KEYS.SETTINGS), JSON.stringify(mapped));
+  }
+  return mapped;
+}
+
 export async function saveSettings(settings: AppSettings): Promise<void> {
   if (typeof window !== "undefined") {
-    localStorage.setItem(KEYS.SETTINGS, JSON.stringify(settings));
+    localStorage.setItem(scopedKey(KEYS.SETTINGS), JSON.stringify(settings));
   }
   const supabase = getSupabaseBrowserClient();
   if (!supabase) return;
 
   const deviceId = getDeviceId();
-  await supabase.from("user_settings").upsert(
+  const { error } = await supabase.from("user_settings").upsert(
     {
       device_id: deviceId,
       partner_share_percent: settings.partnerSharePercent,
@@ -70,12 +105,13 @@ export async function saveSettings(settings: AppSettings): Promise<void> {
     },
     { onConflict: "device_id" }
   );
+  if (error) throw new Error(error.message);
 }
 
 export function loadLocalTransactions(): Transaction[] {
   if (typeof window === "undefined") return [];
   try {
-    const raw = localStorage.getItem(KEYS.TRANSACTIONS);
+    const raw = localStorage.getItem(scopedKey(KEYS.TRANSACTIONS));
     return raw ? JSON.parse(raw) : [];
   } catch {
     return [];
@@ -93,7 +129,7 @@ export async function fetchTransactions(): Promise<Transaction[]> {
     .select("*")
     .eq("device_id", deviceId)
     .order("created_at", { ascending: false })
-    .limit(100);
+    .limit(200);
 
   if (error || !data) return local;
 
@@ -108,7 +144,7 @@ export async function fetchTransactions(): Promise<Transaction[]> {
   }));
 
   if (typeof window !== "undefined") {
-    localStorage.setItem(KEYS.TRANSACTIONS, JSON.stringify(mapped));
+    localStorage.setItem(scopedKey(KEYS.TRANSACTIONS), JSON.stringify(mapped));
   }
   return mapped;
 }
@@ -129,13 +165,13 @@ export async function addTransactions(
   const existing = loadLocalTransactions();
   const next = [...created, ...existing];
   if (typeof window !== "undefined") {
-    localStorage.setItem(KEYS.TRANSACTIONS, JSON.stringify(next));
+    localStorage.setItem(scopedKey(KEYS.TRANSACTIONS), JSON.stringify(next));
   }
 
   const supabase = getSupabaseBrowserClient();
   if (supabase) {
     const deviceId = getDeviceId();
-    await supabase.from("transactions").insert(
+    const { error } = await supabase.from("transactions").insert(
       created.map((t) => ({
         id: t.id,
         device_id: deviceId,
@@ -147,6 +183,7 @@ export async function addTransactions(
         created_at: t.createdAt,
       }))
     );
+    if (error) throw new Error(error.message);
   }
 
   return next;
@@ -156,11 +193,12 @@ export async function deleteTransaction(id: string): Promise<Transaction[]> {
   const existing = loadLocalTransactions();
   const next = existing.filter((t) => t.id !== id);
   if (typeof window !== "undefined") {
-    localStorage.setItem(KEYS.TRANSACTIONS, JSON.stringify(next));
+    localStorage.setItem(scopedKey(KEYS.TRANSACTIONS), JSON.stringify(next));
   }
   const supabase = getSupabaseBrowserClient();
   if (supabase) {
-    await supabase.from("transactions").delete().eq("id", id);
+    const { error } = await supabase.from("transactions").delete().eq("id", id);
+    if (error) throw new Error(error.message);
   }
   return next;
 }
@@ -168,11 +206,49 @@ export async function deleteTransaction(id: string): Promise<Transaction[]> {
 export function loadLocalDisciplineMap(): Record<string, DailyDiscipline> {
   if (typeof window === "undefined") return {};
   try {
-    const raw = localStorage.getItem(KEYS.DISCIPLINE);
+    const raw = localStorage.getItem(scopedKey(KEYS.DISCIPLINE));
     return raw ? JSON.parse(raw) : {};
   } catch {
     return {};
   }
+}
+
+export async function fetchDisciplineMap(): Promise<
+  Record<string, DailyDiscipline>
+> {
+  const local = loadLocalDisciplineMap();
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase) return local;
+
+  const deviceId = getDeviceId();
+  const { data, error } = await supabase
+    .from("daily_discipline")
+    .select("*")
+    .eq("device_id", deviceId)
+    .order("entry_date", { ascending: false })
+    .limit(60);
+
+  if (error || !data) return local;
+
+  const map: Record<string, DailyDiscipline> = { ...local };
+  for (const row of data) {
+    map[row.entry_date] = {
+      date: row.entry_date,
+      morningPlanning: Boolean(row.morning_planning),
+      priorityTasks: Array.isArray(row.priority_tasks)
+        ? row.priority_tasks
+        : createEmptyDiscipline(row.entry_date).priorityTasks,
+      appreciationCount: Number(row.appreciation_count || 0),
+      zeroGossip: Boolean(row.zero_gossip),
+      selfUpgradeNote: row.self_upgrade_note || "",
+      nightReview: Boolean(row.night_review),
+    };
+  }
+
+  if (typeof window !== "undefined") {
+    localStorage.setItem(scopedKey(KEYS.DISCIPLINE), JSON.stringify(map));
+  }
+  return map;
 }
 
 export function loadTodayDiscipline(): DailyDiscipline {
@@ -187,14 +263,14 @@ export async function saveTodayDiscipline(
   const map = loadLocalDisciplineMap();
   map[discipline.date] = discipline;
   if (typeof window !== "undefined") {
-    localStorage.setItem(KEYS.DISCIPLINE, JSON.stringify(map));
+    localStorage.setItem(scopedKey(KEYS.DISCIPLINE), JSON.stringify(map));
   }
 
   const supabase = getSupabaseBrowserClient();
   if (!supabase) return;
 
   const deviceId = getDeviceId();
-  await supabase.from("daily_discipline").upsert(
+  const { error } = await supabase.from("daily_discipline").upsert(
     {
       device_id: deviceId,
       entry_date: discipline.date,
@@ -209,6 +285,7 @@ export async function saveTodayDiscipline(
     },
     { onConflict: "device_id,entry_date" }
   );
+  if (error) throw new Error(error.message);
 }
 
 export function calculateStreak(map: Record<string, DailyDiscipline>): number {
@@ -236,7 +313,7 @@ export function calculateStreak(map: Record<string, DailyDiscipline>): number {
 export function loadLocalScheduledReminders(): ScheduledReminder[] {
   if (typeof window === "undefined") return [];
   try {
-    const raw = localStorage.getItem(KEYS.SCHEDULED_REMINDERS);
+    const raw = localStorage.getItem(scopedKey(KEYS.SCHEDULED_REMINDERS));
     return raw ? JSON.parse(raw) : [];
   } catch {
     return [];
@@ -269,7 +346,10 @@ export async function fetchScheduledReminders(): Promise<ScheduledReminder[]> {
   }));
 
   if (typeof window !== "undefined") {
-    localStorage.setItem(KEYS.SCHEDULED_REMINDERS, JSON.stringify(mapped));
+    localStorage.setItem(
+      scopedKey(KEYS.SCHEDULED_REMINDERS),
+      JSON.stringify(mapped)
+    );
   }
   return mapped;
 }
@@ -302,13 +382,16 @@ export async function saveScheduledReminder(
         );
 
   if (typeof window !== "undefined") {
-    localStorage.setItem(KEYS.SCHEDULED_REMINDERS, JSON.stringify(next));
+    localStorage.setItem(
+      scopedKey(KEYS.SCHEDULED_REMINDERS),
+      JSON.stringify(next)
+    );
   }
 
   const supabase = getSupabaseBrowserClient();
   if (supabase) {
     const deviceId = getDeviceId();
-    await supabase.from("scheduled_reminders").upsert(
+    const { error } = await supabase.from("scheduled_reminders").upsert(
       {
         id: record.id,
         device_id: deviceId,
@@ -319,6 +402,7 @@ export async function saveScheduledReminder(
       },
       { onConflict: "id" }
     );
+    if (error) throw new Error(error.message);
   }
 
   return next;
@@ -330,12 +414,19 @@ export async function deleteScheduledReminder(
   const existing = loadLocalScheduledReminders();
   const next = existing.filter((r) => r.id !== id);
   if (typeof window !== "undefined") {
-    localStorage.setItem(KEYS.SCHEDULED_REMINDERS, JSON.stringify(next));
+    localStorage.setItem(
+      scopedKey(KEYS.SCHEDULED_REMINDERS),
+      JSON.stringify(next)
+    );
   }
 
   const supabase = getSupabaseBrowserClient();
   if (supabase) {
-    await supabase.from("scheduled_reminders").delete().eq("id", id);
+    const { error } = await supabase
+      .from("scheduled_reminders")
+      .delete()
+      .eq("id", id);
+    if (error) throw new Error(error.message);
   }
   return next;
 }

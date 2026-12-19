@@ -36,7 +36,7 @@ create table if not exists public.daily_discipline (
 create table if not exists public.transactions (
   id uuid primary key default gen_random_uuid(),
   device_id text not null,
-  type text not null check (type in ('income', 'expense')),
+  type text not null check (type in ('income', 'expense', 'seva')),
   amount numeric(12, 2) not null check (amount >= 0),
   category text not null default 'General',
   note text not null default '',
