@@ -1,30 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Mic, MicOff, Sparkles, X, Check, Loader2 } from "lucide-react";
 import { COPY } from "@/lib/i18n";
 import { Language, ParsedVoiceItem } from "@/lib/types";
-
-interface SpeechRecognitionInstance {
-  lang: string;
-  interimResults: boolean;
-  continuous: boolean;
-  onresult: ((event: SpeechRecognitionResultEvent) => void) | null;
-  onerror: ((event: { error: string }) => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-}
-
-interface SpeechRecognitionResultEvent {
-  results: {
-    length: number;
-    [index: number]: {
-      isFinal: boolean;
-      [index: number]: { transcript: string };
-    };
-  };
-}
+import { useContinuousSpeech } from "@/lib/useContinuousSpeech";
 
 interface VoiceMicModalProps {
   open: boolean;
@@ -45,87 +25,56 @@ export function VoiceMicModal({
   const [speechLang, setSpeechLang] = useState<"hi-IN" | "en-IN">(
     language === "hi" ? "hi-IN" : "en-IN"
   );
-  const [listening, setListening] = useState(false);
   const [transcript, setTranscript] = useState("");
   const [parsing, setParsing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [parsedItems, setParsedItems] = useState<ParsedVoiceItem[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [speechSupported, setSpeechSupported] = useState(() => {
-    if (typeof window === "undefined") return true;
-    const win = window as unknown as {
-      SpeechRecognition?: unknown;
-      webkitSpeechRecognition?: unknown;
-    };
-    return Boolean(win.SpeechRecognition || win.webkitSpeechRecognition);
+
+  const {
+    listening,
+    supported: speechSupported,
+    start: startSpeech,
+    stop: stopSpeech,
+  } = useContinuousSpeech({
+    lang: speechLang,
+    onTranscriptChange: (text) => {
+      setTranscript(text);
+      setParsedItems([]);
+    },
+    onError: (errCode) => {
+      setError(
+        language === "hi"
+          ? `माइक त्रुटि: ${errCode}`
+          : `Mic error: ${errCode}`
+      );
+    },
   });
-  const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
 
   useEffect(() => {
     if (!open) {
-      recognitionRef.current?.stop();
+      stopSpeech();
     }
-  }, [open]);
+  }, [open, stopSpeech]);
 
   const handleClose = () => {
-    recognitionRef.current?.stop();
-    setListening(false);
+    stopSpeech();
     onClose();
   };
 
   if (!open) return null;
 
-  const startListening = () => {
+  const toggleMic = () => {
     setError(null);
-    const win = window as unknown as {
-      SpeechRecognition?: new () => SpeechRecognitionInstance;
-      webkitSpeechRecognition?: new () => SpeechRecognitionInstance;
-    };
-    const Recognition = win.SpeechRecognition || win.webkitSpeechRecognition;
-    if (!Recognition) {
-      setSpeechSupported(false);
-      return;
+    if (listening) {
+      stopSpeech();
+    } else {
+      startSpeech(transcript);
     }
-
-    const recognition = new Recognition();
-    recognition.lang = speechLang;
-    recognition.interimResults = true;
-    recognition.continuous = false;
-
-    recognition.onresult = (event) => {
-      let combined = "";
-      for (let i = 0; i < event.results.length; i++) {
-        combined += event.results[i][0].transcript + " ";
-      }
-      setTranscript(combined.trim());
-    };
-
-    recognition.onerror = (ev) => {
-      setListening(false);
-      if (ev.error !== "aborted") {
-        setError(
-          language === "hi"
-            ? `माइक त्रुटि: ${ev.error}`
-            : `Mic error: ${ev.error}`
-        );
-      }
-    };
-
-    recognition.onend = () => {
-      setListening(false);
-    };
-
-    recognitionRef.current = recognition;
-    setListening(true);
-    recognition.start();
-  };
-
-  const stopListening = () => {
-    recognitionRef.current?.stop();
-    setListening(false);
   };
 
   const handleParse = async (inputOverride?: string) => {
+    stopSpeech();
     const textToParse = (inputOverride ?? transcript).trim();
     if (!textToParse) return;
 
@@ -226,7 +175,7 @@ export function VoiceMicModal({
         <div className="flex flex-col items-center py-3">
           <button
             type="button"
-            onClick={listening ? stopListening : startListening}
+            onClick={toggleMic}
             disabled={!speechSupported}
             className={`relative flex h-20 w-20 items-center justify-center rounded-full transition-all shadow-lg ${
               listening
@@ -236,11 +185,13 @@ export function VoiceMicModal({
           >
             {listening ? <MicOff className="h-8 w-8" /> : <Mic className="h-8 w-8" />}
           </button>
-          <p className="mt-2.5 text-xs font-medium text-stone-600">
+          <p className="mt-2.5 text-xs font-medium text-stone-600 text-center">
             {!speechSupported
               ? t.micUnsupported
               : listening
-                ? t.listening
+                ? language === "hi"
+                  ? "सुन रहा हूँ... बीच में रुकने पर भी बंद नहीं होगा (रोकने के लिए दबाएँ)"
+                  : "Listening continuously... tap Mic to stop"
                 : t.tapToSpeak}
           </p>
         </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import {
   AlarmClock,
   Bell,
@@ -16,27 +16,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { Language, ScheduledReminder } from "@/lib/types";
-
-interface SpeechRecognitionInstance {
-  lang: string;
-  interimResults: boolean;
-  continuous: boolean;
-  onresult: ((event: SpeechRecognitionResultEvent) => void) | null;
-  onerror: ((event: { error: string }) => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-}
-
-interface SpeechRecognitionResultEvent {
-  results: {
-    length: number;
-    [index: number]: {
-      isFinal: boolean;
-      [index: number]: { transcript: string };
-    };
-  };
-}
+import { useContinuousSpeech } from "@/lib/useContinuousSpeech";
 
 interface ParsedScheduleItem {
   title: string;
@@ -91,12 +71,30 @@ export function SchedulePlanner({
   const [saving, setSaving] = useState(false);
 
   // Voice mode state
-  const [listening, setListening] = useState(false);
   const [voiceText, setVoiceText] = useState("");
   const [parsing, setParsing] = useState(false);
   const [parsedList, setParsedList] = useState<ParsedScheduleItem[]>([]);
   const [voiceError, setVoiceError] = useState<string | null>(null);
-  const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
+
+  const {
+    listening,
+    supported: speechSupported,
+    start: startSpeech,
+    stop: stopSpeech,
+  } = useContinuousSpeech({
+    lang: speechLang,
+    onTranscriptChange: (text) => {
+      setVoiceText(text);
+      setParsedList([]);
+    },
+    onError: (errCode) => {
+      setVoiceError(
+        language === "hi"
+          ? `माइक त्रुटि: ${errCode}`
+          : `Mic error: ${errCode}`
+      );
+    },
+  });
 
   const toggleOffset = (val: number) => {
     setSelectedOffsets((prev) =>
@@ -126,12 +124,7 @@ export function SchedulePlanner({
 
   const startVoice = () => {
     setVoiceError(null);
-    const win = window as unknown as {
-      SpeechRecognition?: new () => SpeechRecognitionInstance;
-      webkitSpeechRecognition?: new () => SpeechRecognitionInstance;
-    };
-    const Recognition = win.SpeechRecognition || win.webkitSpeechRecognition;
-    if (!Recognition) {
+    if (!speechSupported) {
       setVoiceError(
         language === "hi"
           ? "इस ब्राउज़र में Voice API उपलब्ध नहीं है — नीचे टाइप करके AI से शेड्यूल बनाएँ।"
@@ -139,46 +132,15 @@ export function SchedulePlanner({
       );
       return;
     }
-
-    const recognition = new Recognition();
-    recognition.lang = speechLang;
-    recognition.interimResults = true;
-    recognition.continuous = true;
-
-    recognition.onresult = (event) => {
-      let combined = "";
-      for (let i = 0; i < event.results.length; i++) {
-        combined += event.results[i][0].transcript + " ";
-      }
-      setVoiceText(combined.trim());
-    };
-
-    recognition.onerror = (ev) => {
-      setListening(false);
-      if (ev.error !== "aborted") {
-        setVoiceError(
-          language === "hi"
-            ? `माइक त्रुटि: ${ev.error}`
-            : `Mic error: ${ev.error}`
-        );
-      }
-    };
-
-    recognition.onend = () => {
-      setListening(false);
-    };
-
-    recognitionRef.current = recognition;
-    setListening(true);
-    recognition.start();
+    startSpeech(voiceText);
   };
 
   const stopVoice = () => {
-    recognitionRef.current?.stop();
-    setListening(false);
+    stopSpeech();
   };
 
   const handleParseSchedule = async (overrideText?: string) => {
+    stopSpeech();
     const textToParse = (overrideText ?? voiceText).trim();
     if (!textToParse) return;
     setParsing(true);
