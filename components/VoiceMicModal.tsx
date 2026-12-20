@@ -250,7 +250,7 @@ export function VoiceMicModal({
         {parsedItems.length > 0 && (
           <div className="mt-4 space-y-2 border-t border-stone-100 pt-4">
             <p className="text-xs font-semibold uppercase tracking-wide text-stone-500">
-              {language === "hi" ? "AI द्वारा निकाली गई एंट्री" : "Extracted Entries"}
+              {language === "hi" ? "आपकी एंट्री (जाँच लें)" : "Review Entries"}
             </p>
             {parsedItems.map((item, idx) => {
               const partnerCut =

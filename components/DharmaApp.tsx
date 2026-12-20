@@ -78,6 +78,9 @@ type TabId = "dashboard" | "discipline" | "shopping" | "ledger" | "reminders";
 
 export function DharmaApp() {
   const [activeTab, setActiveTab] = useState<TabId>("dashboard");
+  const [disciplineSection, setDisciplineSection] = useState<
+    "schedule" | "rules" | "timer"
+  >("schedule");
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [todayKey, setTodayKey] = useState("");
@@ -922,22 +925,65 @@ export function DharmaApp() {
                   </p>
                 </div>
               </div>
+
+              {/* Clean Sub-Tabs inside Discipline Page */}
+              <div className="flex rounded-xl bg-stone-100 p-1">
+                <button
+                  type="button"
+                  onClick={() => setDisciplineSection("schedule")}
+                  className={`flex-1 rounded-lg py-1.5 text-xs font-semibold transition ${
+                    disciplineSection === "schedule"
+                      ? "bg-white text-amber-700 shadow-2xs"
+                      : "text-stone-600"
+                  }`}
+                >
+                  {lang === "hi" ? "मेरा शेड्यूल" : "Schedule"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDisciplineSection("rules")}
+                  className={`flex-1 rounded-lg py-1.5 text-xs font-semibold transition ${
+                    disciplineSection === "rules"
+                      ? "bg-white text-amber-700 shadow-2xs"
+                      : "text-stone-600"
+                  }`}
+                >
+                  {lang === "hi" ? "दैनिक नियम" : "Daily Rules"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDisciplineSection("timer")}
+                  className={`flex-1 rounded-lg py-1.5 text-xs font-semibold transition ${
+                    disciplineSection === "timer"
+                      ? "bg-white text-amber-700 shadow-2xs"
+                      : "text-stone-600"
+                  }`}
+                >
+                  {lang === "hi" ? "ध्यान टाइमर" : "Timer"}
+                </button>
+              </div>
             </div>
 
-            <SchedulePlanner
-              reminders={scheduledReminders}
-              selectedDate={activeScheduleDate}
-              language={lang}
-              onSave={handleSaveReminder}
-              onSaveMany={handleSaveManyReminders}
-              onDelete={handleDeleteReminder}
-            />
-            <FocusTimer language={lang} />
-            <DisciplineChecklist
-              discipline={activeDisciplineForDate}
-              language={lang}
-              onChange={handleDisciplineChange}
-            />
+            {disciplineSection === "schedule" && (
+              <SchedulePlanner
+                reminders={scheduledReminders}
+                selectedDate={activeScheduleDate}
+                language={lang}
+                onSave={handleSaveReminder}
+                onSaveMany={handleSaveManyReminders}
+                onDelete={handleDeleteReminder}
+              />
+            )}
+
+            {disciplineSection === "rules" && (
+              <DisciplineChecklist
+                discipline={activeDisciplineForDate}
+                language={lang}
+                onChange={handleDisciplineChange}
+              />
+            )}
+
+            {disciplineSection === "timer" && <FocusTimer language={lang} />}
           </div>
         )}
 

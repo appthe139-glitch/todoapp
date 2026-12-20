@@ -25,7 +25,7 @@ export function OnboardingModal({
           {
             icon: <Mic className="h-7 w-7 text-amber-600" />,
             title: "बोलकर हिसाब लिखें",
-            desc: "नीचे बीच वाले माइक बटन को दबाकर बोलें — जैसे '15,000 क्लाइंट से आए और 450 पेट्रोल खर्च'। AI अपने आप आय, खर्च और भगवान का हिस्सा अलग कर देगा।",
+            desc: "नीचे बीच वाले माइक बटन को दबाकर बोलें — जैसे '15,000 क्लाइंट से आए और 450 पेट्रोल खर्च'। आय, खर्च और भगवान का हिस्सा अपने आप अलग हो जाएगा।",
           },
           {
             icon: <AlarmClock className="h-7 w-7 text-amber-600" />,
@@ -42,7 +42,7 @@ export function OnboardingModal({
           {
             icon: <Mic className="h-7 w-7 text-amber-600" />,
             title: "Log Expenses by Voice",
-            desc: "Tap the center Mic button and speak naturally. AI automatically splits income, expenses, and God's Partner Share.",
+            desc: "Tap the center Mic button and speak naturally. Income, expenses, and God's Partner Share are separated automatically.",
           },
           {
             icon: <AlarmClock className="h-7 w-7 text-amber-600" />,

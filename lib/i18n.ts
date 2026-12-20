@@ -93,15 +93,15 @@ export const COPY: Record<
     voice: {
       tapToSpeak: "बोलकर लिखें",
       listening: "सुन रहा हूँ... बोलिए",
-      processing: "AI समझ रहा है...",
+      processing: "तैयार हो रहा है...",
       placeholder:
         'जैसे: "आज क्लाइंट से 15,000 रुपये आए और 450 रुपये पेट्रोल में खर्च हुए"',
       exampleHint:
         'बोलें या लिखें: "15000 income from client, 450 petrol expense"',
       addManual: "मैन्युअल जोड़ें",
-      parseButton: "AI से जोड़ें",
+      parseButton: "हिसाब जोड़ें",
       micUnsupported:
-        "इस ब्राउज़र में Voice API उपलब्ध नहीं है — नीचे टाइप करके AI से जोड़ें।",
+        "इस ब्राउज़र में Voice API उपलब्ध नहीं है — नीचे टाइप करके जोड़ें।",
     },
     checklist: {
       title: "दैनिक धर्म और अनुशासन चेकलिस्ट",
@@ -166,12 +166,12 @@ export const COPY: Record<
     voice: {
       tapToSpeak: "Tap Mic to Log",
       listening: "Listening... speak naturally",
-      processing: "Parsing with AI...",
+      processing: "Processing...",
       placeholder:
         'e.g. "Received 15,000 from client and spent 450 on petrol"',
       exampleHint: 'Try saying: "15000 client income, 450 petrol expense"',
       addManual: "Add Manually",
-      parseButton: "Parse & Save",
+      parseButton: "Add Entry",
       micUnsupported:
         "Web Speech API is unavailable in this browser — type below instead.",
     },
