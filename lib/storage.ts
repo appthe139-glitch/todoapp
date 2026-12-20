@@ -7,6 +7,7 @@ import {
   DEFAULT_SETTINGS,
   getTodayKey,
   ScheduledReminder,
+  ShoppingItem,
   Transaction,
 } from "./types";
 
@@ -16,6 +17,7 @@ const KEYS = {
   TRANSACTIONS: "ddt_transactions",
   DISCIPLINE: "ddt_discipline_map",
   SCHEDULED_REMINDERS: "ddt_scheduled_reminders",
+  SHOPPING_ITEMS: "ddt_shopping_items",
 };
 
 let activeAuthUserId: string | null = null;
@@ -436,5 +438,151 @@ export async function deleteScheduledReminder(
       .eq("id", id);
     if (error) throw new Error(error.message);
   }
+  return next;
+}
+
+export function loadLocalShoppingItems(): ShoppingItem[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(scopedKey(KEYS.SHOPPING_ITEMS));
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchShoppingItems(): Promise<ShoppingItem[]> {
+  const local = loadLocalShoppingItems();
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase) return local;
+
+  const deviceId = getDeviceId();
+  const { data, error } = await supabase
+    .from("shopping_items")
+    .select("*")
+    .eq("device_id", deviceId)
+    .order("created_at", { ascending: false })
+    .limit(200);
+
+  if (error || !data) return local;
+
+  const mapped: ShoppingItem[] = data.map((row) => ({
+    id: row.id,
+    name: row.name,
+    bought: Boolean(row.bought),
+    createdAt: row.created_at,
+  }));
+
+  if (typeof window !== "undefined") {
+    localStorage.setItem(scopedKey(KEYS.SHOPPING_ITEMS), JSON.stringify(mapped));
+  }
+  return mapped;
+}
+
+export async function addShoppingItems(names: string[]): Promise<ShoppingItem[]> {
+  const now = new Date().toISOString();
+  const created: ShoppingItem[] = names
+    .map((n) => n.trim())
+    .filter(Boolean)
+    .map((name) => ({
+      id:
+        typeof crypto !== "undefined" && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `shop_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      name,
+      bought: false,
+      createdAt: now,
+    }));
+
+  if (created.length === 0) return loadLocalShoppingItems();
+
+  const existing = loadLocalShoppingItems();
+  const next = [...created, ...existing];
+  if (typeof window !== "undefined") {
+    localStorage.setItem(scopedKey(KEYS.SHOPPING_ITEMS), JSON.stringify(next));
+  }
+
+  const supabase = getSupabaseBrowserClient();
+  if (supabase) {
+    const deviceId = getDeviceId();
+    const { error } = await supabase.from("shopping_items").insert(
+      created.map((item) => ({
+        id: item.id,
+        device_id: deviceId,
+        name: item.name,
+        bought: item.bought,
+        created_at: item.createdAt,
+      }))
+    );
+    if (error) throw new Error(error.message);
+  }
+
+  return next;
+}
+
+export async function toggleShoppingItem(id: string): Promise<ShoppingItem[]> {
+  const existing = loadLocalShoppingItems();
+  let nextBought = false;
+  const next = existing.map((item) => {
+    if (item.id === id) {
+      nextBought = !item.bought;
+      return { ...item, bought: nextBought };
+    }
+    return item;
+  });
+
+  if (typeof window !== "undefined") {
+    localStorage.setItem(scopedKey(KEYS.SHOPPING_ITEMS), JSON.stringify(next));
+  }
+
+  const supabase = getSupabaseBrowserClient();
+  if (supabase) {
+    const { error } = await supabase
+      .from("shopping_items")
+      .update({ bought: nextBought })
+      .eq("id", id);
+    if (error) throw new Error(error.message);
+  }
+
+  return next;
+}
+
+export async function deleteShoppingItem(id: string): Promise<ShoppingItem[]> {
+  const existing = loadLocalShoppingItems();
+  const next = existing.filter((item) => item.id !== id);
+  if (typeof window !== "undefined") {
+    localStorage.setItem(scopedKey(KEYS.SHOPPING_ITEMS), JSON.stringify(next));
+  }
+
+  const supabase = getSupabaseBrowserClient();
+  if (supabase) {
+    const { error } = await supabase
+      .from("shopping_items")
+      .delete()
+      .eq("id", id);
+    if (error) throw new Error(error.message);
+  }
+
+  return next;
+}
+
+export async function clearBoughtShoppingItems(): Promise<ShoppingItem[]> {
+  const existing = loadLocalShoppingItems();
+  const boughtIds = existing.filter((i) => i.bought).map((i) => i.id);
+  const next = existing.filter((i) => !i.bought);
+
+  if (typeof window !== "undefined") {
+    localStorage.setItem(scopedKey(KEYS.SHOPPING_ITEMS), JSON.stringify(next));
+  }
+
+  const supabase = getSupabaseBrowserClient();
+  if (supabase && boughtIds.length > 0) {
+    const { error } = await supabase
+      .from("shopping_items")
+      .delete()
+      .in("id", boughtIds);
+    if (error) throw new Error(error.message);
+  }
+
   return next;
 }

@@ -14,6 +14,8 @@ import {
   Home,
   Mic,
   Plus,
+  Share2,
+  ShoppingBag,
   Trash2,
   UserCheck,
   UserPlus,
@@ -24,12 +26,16 @@ import {
 import { playLoudChime, speakReminder } from "@/lib/alertSound";
 import { COPY } from "@/lib/i18n";
 import {
+  addShoppingItems,
   addTransactions,
   calculateStreak,
+  clearBoughtShoppingItems,
   deleteScheduledReminder,
+  deleteShoppingItem,
   deleteTransaction,
   fetchDisciplineMap,
   fetchScheduledReminders,
+  fetchShoppingItems,
   fetchTransactions,
   fetchUserSettings,
   getDeviceId,
@@ -40,6 +46,7 @@ import {
   saveSettings,
   saveTodayDiscipline,
   setAuthenticatedUserId,
+  toggleShoppingItem,
 } from "@/lib/storage";
 import { getSupabaseBrowserClient } from "@/lib/supabase";
 import {
@@ -51,6 +58,7 @@ import {
   getTodayKey,
   ParsedVoiceItem,
   ScheduledReminder,
+  ShoppingItem,
   Transaction,
   TransactionType,
 } from "@/lib/types";
@@ -63,9 +71,10 @@ import { OnboardingModal } from "./OnboardingModal";
 import { ReminderSettings } from "./ReminderSettings";
 import { SchedulePlanner } from "./SchedulePlanner";
 import { SevaPayoutModal } from "./SevaPayoutModal";
+import { ShoppingList } from "./ShoppingList";
 import { VoiceMicModal } from "./VoiceMicModal";
 
-type TabId = "dashboard" | "discipline" | "ledger" | "reminders";
+type TabId = "dashboard" | "discipline" | "shopping" | "ledger" | "reminders";
 
 export function DharmaApp() {
   const [activeTab, setActiveTab] = useState<TabId>("dashboard");
@@ -86,6 +95,8 @@ export function DharmaApp() {
   const [authChecked, setAuthChecked] = useState(false);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [shareNotice, setShareNotice] = useState<string | null>(null);
+  const [shoppingItems, setShoppingItems] = useState<ShoppingItem[]>([]);
   const [disciplineMap, setDisciplineMap] = useState<
     Record<string, DailyDiscipline>
   >({});
@@ -107,11 +118,12 @@ export function DharmaApp() {
   useEffect(() => {
     let active = true;
     const syncAll = async () => {
-      const [loadedSettings, loadedMap, txs, rems] = await Promise.all([
+      const [loadedSettings, loadedMap, txs, rems, shop] = await Promise.all([
         fetchUserSettings(),
         fetchDisciplineMap(),
         fetchTransactions(),
         fetchScheduledReminders(),
+        fetchShoppingItems(),
       ]);
       if (!active) return;
       const key = getTodayKey();
@@ -124,6 +136,7 @@ export function DharmaApp() {
       setStreak(calculateStreak(loadedMap));
       setTransactions(txs);
       setScheduledReminders(rems);
+      setShoppingItems(shop);
 
       const onboardedKey = `ddt_onboarded_${getDeviceId()}`;
       if (!localStorage.getItem(onboardedKey)) {
@@ -481,6 +494,66 @@ export function DharmaApp() {
     setScheduledReminders(updated);
   };
 
+  const handleAddShoppingItems = async (names: string[]) => {
+    await withErrorToast(async () => {
+      const updated = await addShoppingItems(names);
+      setShoppingItems(updated);
+    });
+  };
+
+  const handleToggleShoppingItem = async (id: string) => {
+    await withErrorToast(async () => {
+      const updated = await toggleShoppingItem(id);
+      setShoppingItems(updated);
+    });
+  };
+
+  const handleDeleteShoppingItem = async (id: string) => {
+    await withErrorToast(async () => {
+      const updated = await deleteShoppingItem(id);
+      setShoppingItems(updated);
+    });
+  };
+
+  const handleClearBoughtShopping = async () => {
+    await withErrorToast(async () => {
+      const updated = await clearBoughtShoppingItems();
+      setShoppingItems(updated);
+    });
+  };
+
+  const handleShareApp = async () => {
+    const url =
+      typeof window !== "undefined"
+        ? window.location.origin
+        : "https://todoapp-bt5g.vercel.app";
+    const shareData = {
+      title: "Dharma & Discipline Tracker",
+      text:
+        lang === "hi"
+          ? "बोलकर हिसाब लिखने, दैनिक शेड्यूल और घर के सामान की लिस्ट के लिए यह शानदार ऐप आज़माएँ:"
+          : "Try Dharma & Discipline Tracker for voice expense logging, smart daily schedule, and home shopping list:",
+      url,
+    };
+
+    if (typeof navigator !== "undefined" && navigator.share) {
+      try {
+        await navigator.share(shareData);
+        return;
+      } catch {
+        // User cancelled or native share failed; fall back to clipboard
+      }
+    }
+
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      await navigator.clipboard.writeText(url);
+      setShareNotice(
+        lang === "hi" ? "ऐप का लिंक कॉपी हो गया!" : "App link copied!"
+      );
+      setTimeout(() => setShareNotice(null), 2500);
+    }
+  };
+
   if (!authChecked) {
     return (
       <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-4">
@@ -572,16 +645,33 @@ export function DharmaApp() {
         </div>
       )}
 
+      {shareNotice && (
+        <div className="mx-auto max-w-lg px-4 pt-3">
+          <div className="rounded-2xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-center text-xs font-medium text-emerald-800">
+            {shareNotice}
+          </div>
+        </div>
+      )}
+
       <div className="mx-auto max-w-lg px-4 pt-4 pb-28">
         {/* Top Header */}
-        <header className="mb-5 flex items-center justify-between">
-          <div>
-            <h1 className="text-lg font-bold tracking-tight text-stone-900">
+        <header className="mb-5 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <h1 className="text-lg font-bold tracking-tight text-stone-900 truncate">
               {t.appName}
             </h1>
-            <p className="text-xs text-stone-500">{t.subtitle}</p>
+            <p className="text-xs text-stone-500 truncate">{t.subtitle}</p>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleShareApp}
+              className="inline-flex items-center justify-center rounded-full border border-stone-200 bg-white p-1.5 text-stone-700 shadow-2xs hover:bg-stone-50"
+              title={lang === "hi" ? "ऐप शेयर करें" : "Share App"}
+              aria-label="Share App"
+            >
+              <Share2 className="h-3.5 w-3.5" />
+            </button>
             <button
               type="button"
               onClick={() => setAuthOpen(true)}
@@ -1054,6 +1144,18 @@ export function DharmaApp() {
           </div>
         )}
 
+        {/* SHOPPING / MARKET LIST TAB */}
+        {activeTab === "shopping" && (
+          <ShoppingList
+            items={shoppingItems}
+            language={lang}
+            onAddItems={handleAddShoppingItems}
+            onToggleItem={handleToggleShoppingItem}
+            onDeleteItem={handleDeleteShoppingItem}
+            onClearBought={handleClearBoughtShopping}
+          />
+        )}
+
         {/* REMINDERS TAB */}
         {activeTab === "reminders" && (
           <ReminderSettings
@@ -1081,7 +1183,7 @@ export function DharmaApp() {
           <button
             type="button"
             onClick={() => setActiveTab("discipline")}
-            className={`flex flex-col items-center gap-0.5 px-3 py-1 text-[11px] font-medium ${
+            className={`flex flex-col items-center gap-0.5 px-2 py-1 text-[10px] font-medium ${
               activeTab === "discipline" ? "text-amber-700" : "text-stone-500"
             }`}
           >
@@ -1091,9 +1193,20 @@ export function DharmaApp() {
 
           <button
             type="button"
+            onClick={() => setActiveTab("shopping")}
+            className={`flex flex-col items-center gap-0.5 px-2 py-1 text-[10px] font-medium ${
+              activeTab === "shopping" ? "text-amber-700" : "text-stone-500"
+            }`}
+          >
+            <ShoppingBag className="h-5 w-5" />
+            {lang === "hi" ? "सामान" : "Market"}
+          </button>
+
+          <button
+            type="button"
             onClick={() => setMicOpen(true)}
             aria-label="Voice Expense & Income"
-            className="-mt-7 flex h-14 w-14 items-center justify-center rounded-full bg-amber-600 text-white shadow-lg ring-4 ring-[#FAF8F5] transition hover:bg-amber-700 active:scale-95"
+            className="-mt-7 flex h-13 w-13 items-center justify-center rounded-full bg-amber-600 text-white shadow-lg ring-4 ring-[#FAF8F5] transition hover:bg-amber-700 active:scale-95"
           >
             <Mic className="h-6 w-6" />
           </button>
@@ -1101,7 +1214,7 @@ export function DharmaApp() {
           <button
             type="button"
             onClick={() => setActiveTab("ledger")}
-            className={`flex flex-col items-center gap-0.5 px-3 py-1 text-[11px] font-medium ${
+            className={`flex flex-col items-center gap-0.5 px-2 py-1 text-[10px] font-medium ${
               activeTab === "ledger" ? "text-amber-700" : "text-stone-500"
             }`}
           >
@@ -1112,7 +1225,7 @@ export function DharmaApp() {
           <button
             type="button"
             onClick={() => setActiveTab("reminders")}
-            className={`flex flex-col items-center gap-0.5 px-3 py-1 text-[11px] font-medium ${
+            className={`flex flex-col items-center gap-0.5 px-2 py-1 text-[10px] font-medium ${
               activeTab === "reminders" ? "text-amber-700" : "text-stone-500"
             }`}
           >

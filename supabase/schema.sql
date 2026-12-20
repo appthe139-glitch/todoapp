@@ -106,3 +106,20 @@ alter table public.scheduled_reminders enable row level security;
 
 create policy "Allow device access to scheduled_reminders"
   on public.scheduled_reminders for all using (true) with check (true);
+
+-- 6. Home / Market Shopping List (Voice & Manual)
+create table if not exists public.shopping_items (
+  id uuid primary key default gen_random_uuid(),
+  device_id text not null,
+  name text not null,
+  bought boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_shopping_items_device
+  on public.shopping_items (device_id, created_at desc);
+
+alter table public.shopping_items enable row level security;
+
+create policy "Allow device access to shopping_items"
+  on public.shopping_items for all using (true) with check (true);

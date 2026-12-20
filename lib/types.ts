@@ -56,6 +56,13 @@ export interface ScheduledReminder {
   createdAt: string;
 }
 
+export interface ShoppingItem {
+  id: string;
+  name: string;
+  bought: boolean;
+  createdAt: string;
+}
+
 export const DEFAULT_SETTINGS: AppSettings = {
   partnerSharePercent: 10,
   morningTime: "07:00",
