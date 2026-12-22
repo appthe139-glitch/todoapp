@@ -118,12 +118,18 @@ export function ShoppingList({
           text: shareText,
         });
         return;
-      } catch {
-        // User cancelled or unsupported
+      } catch (err) {
+        if (err instanceof Error && err.name === "AbortError") {
+          return;
+        }
       }
     }
     if (typeof navigator !== "undefined" && navigator.clipboard) {
-      await navigator.clipboard.writeText(shareText);
+      try {
+        await navigator.clipboard.writeText(shareText);
+      } catch {
+        // Ignore clipboard errors when document is unfocused
+      }
     }
   };
 

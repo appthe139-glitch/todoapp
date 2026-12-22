@@ -549,17 +549,24 @@ export function DharmaApp() {
       try {
         await navigator.share(shareData);
         return;
-      } catch {
-        // User cancelled or native share failed; fall back to clipboard
+      } catch (err) {
+        if (err instanceof Error && err.name === "AbortError") {
+          return;
+        }
       }
     }
 
     if (typeof navigator !== "undefined" && navigator.clipboard) {
-      await navigator.clipboard.writeText(url);
-      setShareNotice(
-        lang === "hi" ? "ऐप का लिंक कॉपी हो गया!" : "App link copied!"
-      );
-      setTimeout(() => setShareNotice(null), 2500);
+      try {
+        await navigator.clipboard.writeText(url);
+        setShareNotice(
+          lang === "hi" ? "ऐप का लिंक कॉपी हो गया!" : "App link copied!"
+        );
+        setTimeout(() => setShareNotice(null), 2500);
+      } catch {
+        setShareNotice(url);
+        setTimeout(() => setShareNotice(null), 4000);
+      }
     }
   };
 
