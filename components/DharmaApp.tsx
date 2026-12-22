@@ -95,6 +95,7 @@ export function DharmaApp() {
   const [sevaOpen, setSevaOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
+  const [passwordRecovery, setPasswordRecovery] = useState(false);
   const [authChecked, setAuthChecked] = useState(false);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
@@ -191,12 +192,16 @@ export function DharmaApp() {
       });
 
       const { data: listener } = supabase.auth.onAuthStateChange(
-        (_event, session) => {
+        (event, session) => {
           if (!active) return;
           const user = session?.user;
           setAuthenticatedUserId(user?.id ?? null);
           setUserEmail(user?.email ?? null);
           setAuthChecked(true);
+          if (event === "PASSWORD_RECOVERY") {
+            setPasswordRecovery(true);
+            setAuthOpen(true);
+          }
           if (user?.id) {
             syncAll().catch(() => {});
           }
@@ -1291,9 +1296,17 @@ export function DharmaApp() {
 
       <AuthModal
         open={authOpen}
-        onClose={() => setAuthOpen(false)}
+        onClose={() => {
+          setAuthOpen(false);
+          setPasswordRecovery(false);
+        }}
         language={lang}
         userEmail={userEmail}
+        recoveryMode={passwordRecovery}
+        onRecoveryComplete={() => {
+          setPasswordRecovery(false);
+          setAuthOpen(false);
+        }}
       />
 
       <SevaPayoutModal
