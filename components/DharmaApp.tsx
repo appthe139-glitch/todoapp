@@ -12,13 +12,12 @@ import {
   Flame,
   HandHeart,
   Home,
+  Menu,
   Mic,
   Plus,
   Share2,
   ShoppingBag,
   Trash2,
-  UserCheck,
-  UserPlus,
   Volume2,
   Wallet,
   X,
@@ -67,6 +66,7 @@ import { AuthModal } from "./AuthModal";
 import { DisciplineChecklist } from "./DisciplineChecklist";
 import { FocusTimer } from "./FocusTimer";
 import { InstallPromptBanner } from "./InstallPromptBanner";
+import { MenuDrawer } from "./MenuDrawer";
 import { OnboardingModal } from "./OnboardingModal";
 import { ReminderSettings } from "./ReminderSettings";
 import { SchedulePlanner } from "./SchedulePlanner";
@@ -92,6 +92,7 @@ export function DharmaApp() {
   );
   const [streak, setStreak] = useState(0);
   const [micOpen, setMicOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [sevaOpen, setSevaOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
@@ -664,60 +665,27 @@ export function DharmaApp() {
       <div className="mx-auto max-w-lg px-4 pt-4 pb-28">
         {/* Top Header */}
         <header className="mb-5 flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <h1 className="text-lg font-bold tracking-tight text-stone-900 truncate">
-              {t.appName}
-            </h1>
-            <p className="text-xs text-stone-500 truncate">{t.subtitle}</p>
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMenuOpen(true)}
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl border border-stone-200 bg-white text-stone-800 shadow-2xs hover:bg-stone-50"
+              aria-label="Open menu"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+            <div className="min-w-0">
+              <h1 className="text-lg font-bold tracking-tight text-stone-900 truncate">
+                {t.appName}
+              </h1>
+              <p className="text-xs text-stone-500 truncate">{t.subtitle}</p>
+            </div>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={handleShareApp}
-              className="inline-flex items-center justify-center rounded-full border border-stone-200 bg-white p-1.5 text-stone-700 shadow-2xs hover:bg-stone-50"
-              title={lang === "hi" ? "ऐप शेयर करें" : "Share App"}
-              aria-label="Share App"
-            >
-              <Share2 className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setAuthOpen(true)}
-              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold transition ${
-                userEmail
-                  ? "bg-emerald-100 text-emerald-800"
-                  : "border border-stone-200 bg-white text-stone-700 hover:bg-stone-50"
-              }`}
-              title={userEmail || "Account Sign In"}
-            >
-              {userEmail ? (
-                <>
-                  <UserCheck className="h-3.5 w-3.5" />
-                  <span>{lang === "hi" ? "अकाउंट" : "Account"}</span>
-                </>
-              ) : (
-                <>
-                  <UserPlus className="h-3.5 w-3.5" />
-                  <span>{lang === "hi" ? "लॉगिन" : "Sign In"}</span>
-                </>
-              )}
-            </button>
             <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800">
               <Flame className="h-3.5 w-3.5 text-amber-600" />
               {streak} {t.stats.days}
             </span>
-            <button
-              type="button"
-              onClick={() =>
-                handleUpdateSettings({
-                  ...settings,
-                  language: lang === "hi" ? "en" : "hi",
-                })
-              }
-              className="rounded-full border border-stone-200 bg-white px-2.5 py-1 text-xs font-semibold text-stone-700 shadow-2xs hover:bg-stone-50"
-            >
-              {lang === "hi" ? "EN" : "हिन्दी"}
-            </button>
           </div>
         </header>
 
@@ -1217,6 +1185,18 @@ export function DharmaApp() {
         )}
       </div>
 
+      {/* Floating Bottom-Right Share Button */}
+      <button
+        type="button"
+        onClick={handleShareApp}
+        aria-label="Share App"
+        title={lang === "hi" ? "ऐप शेयर करें" : "Share App"}
+        className="fixed bottom-20 right-4 z-30 flex items-center gap-1.5 rounded-full border border-stone-200 bg-white/95 px-3.5 py-2.5 text-xs font-semibold text-stone-800 shadow-lg backdrop-blur-xs transition hover:bg-stone-50 active:scale-95"
+      >
+        <Share2 className="h-4 w-4 text-amber-600" />
+        <span>{lang === "hi" ? "शेयर" : "Share"}</span>
+      </button>
+
       {/* Bottom Navigation + Floating Center Mic */}
       <nav className="fixed bottom-0 inset-x-0 z-40 border-t border-stone-200 bg-white/95 backdrop-blur-md">
         <div className="mx-auto flex max-w-lg items-center justify-around px-2 py-2">
@@ -1285,6 +1265,22 @@ export function DharmaApp() {
           </button>
         </div>
       </nav>
+
+      <MenuDrawer
+        open={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        language={lang}
+        userEmail={userEmail}
+        onToggleLanguage={() =>
+          handleUpdateSettings({
+            ...settings,
+            language: lang === "hi" ? "en" : "hi",
+          })
+        }
+        onOpenAccount={() => setAuthOpen(true)}
+        onOpenReminders={() => setActiveTab("reminders")}
+        onOpenTour={() => setOnboardingOpen(true)}
+      />
 
       <VoiceMicModal
         open={micOpen}

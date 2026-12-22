@@ -123,3 +123,18 @@ alter table public.shopping_items enable row level security;
 
 create policy "Allow device access to shopping_items"
   on public.shopping_items for all using (true) with check (true);
+
+-- 7. User Feature Requests & Feedback
+create table if not exists public.feature_requests (
+  id uuid primary key default gen_random_uuid(),
+  device_id text not null,
+  user_email text,
+  title text not null,
+  details text not null default '',
+  created_at timestamptz not null default now()
+);
+
+alter table public.feature_requests enable row level security;
+
+create policy "Allow device access to feature_requests"
+  on public.feature_requests for all using (true) with check (true);

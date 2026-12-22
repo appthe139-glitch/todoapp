@@ -586,3 +586,41 @@ export async function clearBoughtShoppingItems(): Promise<ShoppingItem[]> {
 
   return next;
 }
+
+export async function submitFeatureRequest(
+  title: string,
+  details: string,
+  userEmail: string | null
+): Promise<void> {
+  const entry = {
+    id:
+      typeof crypto !== "undefined" && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `req_${Date.now()}`,
+    device_id: getDeviceId(),
+    user_email: userEmail,
+    title: title.trim(),
+    details: details.trim(),
+    created_at: new Date().toISOString(),
+  };
+
+  if (typeof window !== "undefined") {
+    try {
+      const existing = JSON.parse(
+        localStorage.getItem("ddt_feature_requests") || "[]"
+      );
+      localStorage.setItem(
+        "ddt_feature_requests",
+        JSON.stringify([entry, ...existing])
+      );
+    } catch {
+      // Ignore localStorage quota errors
+    }
+  }
+
+  const supabase = getSupabaseBrowserClient();
+  if (supabase) {
+    const { error } = await supabase.from("feature_requests").insert(entry);
+    if (error) throw new Error(error.message);
+  }
+}
