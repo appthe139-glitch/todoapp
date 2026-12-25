@@ -73,7 +73,7 @@ export const COPY: Record<
   }
 > = {
   hi: {
-    appName: "Dharma & Discipline",
+    appName: "Nitya",
     subtitle: "संकल्प, सेवा और हिसाब का दैनिक साथी",
     tabs: {
       dashboard: "डैशबोर्ड",
@@ -146,7 +146,7 @@ export const COPY: Record<
     },
   },
   en: {
-    appName: "Dharma & Discipline",
+    appName: "Nitya",
     subtitle: "Daily clarity, gratitude & mindful finance",
     tabs: {
       dashboard: "Home",

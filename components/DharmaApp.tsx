@@ -67,11 +67,13 @@ import { DisciplineChecklist } from "./DisciplineChecklist";
 import { FocusTimer } from "./FocusTimer";
 import { InstallPromptBanner } from "./InstallPromptBanner";
 import { MenuDrawer } from "./MenuDrawer";
+import { NityaLogo } from "./NityaLogo";
 import { OnboardingModal } from "./OnboardingModal";
 import { ReminderSettings } from "./ReminderSettings";
 import { SchedulePlanner } from "./SchedulePlanner";
 import { SevaPayoutModal } from "./SevaPayoutModal";
 import { ShoppingList } from "./ShoppingList";
+import { SplashScreen } from "./SplashScreen";
 import { VoiceMicModal } from "./VoiceMicModal";
 
 type TabId = "dashboard" | "discipline" | "shopping" | "ledger" | "reminders";
@@ -96,6 +98,10 @@ export function DharmaApp() {
   const [sevaOpen, setSevaOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
+  const [guestView, setGuestView] = useState<"splash" | "auth">("splash");
+  const [guestAuthMode, setGuestAuthMode] = useState<"signin" | "signup">(
+    "signup"
+  );
   const [passwordRecovery, setPasswordRecovery] = useState(false);
   const [authChecked, setAuthChecked] = useState(false);
   const [userEmail, setUserEmail] = useState<string | null>(null);
@@ -537,11 +543,11 @@ export function DharmaApp() {
         ? window.location.origin
         : "https://todoapp-bt5g.vercel.app";
     const shareData = {
-      title: "Dharma & Discipline Tracker",
+      title: "Nitya — Daily Discipline & Voice Ledger",
       text:
         lang === "hi"
-          ? "बोलकर हिसाब लिखने, दैनिक शेड्यूल और घर के सामान की लिस्ट के लिए यह शानदार ऐप आज़माएँ:"
-          : "Try Dharma & Discipline Tracker for voice expense logging, smart daily schedule, and home shopping list:",
+          ? "बोलकर हिसाब लिखने, दैनिक शेड्यूल और घर के सामान की लिस्ट के लिए Nitya ऐप आज़माएँ:"
+          : "Try Nitya for voice expense logging, smart daily schedule, and home shopping list:",
       url,
     };
 
@@ -572,7 +578,8 @@ export function DharmaApp() {
 
   if (!authChecked) {
     return (
-      <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-4">
+      <div className="min-h-screen bg-[#FAF8F5] flex flex-col items-center justify-center gap-3 p-4">
+        <NityaLogo size={64} />
         <p className="text-sm font-medium text-stone-500">
           {lang === "hi" ? "लोड हो रहा है..." : "Loading..."}
         </p>
@@ -581,10 +588,34 @@ export function DharmaApp() {
   }
 
   if (getSupabaseBrowserClient() && !userEmail) {
+    if (guestView === "splash") {
+      return (
+        <SplashScreen
+          language={lang}
+          onToggleLanguage={() =>
+            handleUpdateSettings({
+              ...settings,
+              language: lang === "hi" ? "en" : "hi",
+            })
+          }
+          onGetStarted={() => {
+            setGuestAuthMode("signup");
+            setGuestView("auth");
+          }}
+          onSignIn={() => {
+            setGuestAuthMode("signin");
+            setGuestView("auth");
+          }}
+        />
+      );
+    }
+
     return (
       <AuthModal
         open
         fullscreen
+        initialMode={guestAuthMode}
+        onBackToSplash={() => setGuestView("splash")}
         onClose={() => {}}
         language={lang}
         userEmail={null}
@@ -681,6 +712,7 @@ export function DharmaApp() {
             >
               <Menu className="h-5 w-5" />
             </button>
+            <NityaLogo size={34} />
             <div className="min-w-0">
               <h1 className="text-lg font-bold tracking-tight text-stone-900 truncate">
                 {t.appName}

@@ -25,12 +25,12 @@ export async function POST(req: NextRequest) {
     const payload =
       language === "hi"
         ? {
-            title: "Dharma & Discipline",
+            title: "Nitya",
             body: "नोटिफिकेशन सफलतापूर्वक चालू हो गया है! सुबह, दोपहर और रात के रिमाइंडर अब काम करेंगे।",
             url: "/",
           }
         : {
-            title: "Dharma & Discipline",
+            title: "Nitya",
             body: "Push notifications are active! Morning, afternoon & night reminders are ready.",
             url: "/",
           };

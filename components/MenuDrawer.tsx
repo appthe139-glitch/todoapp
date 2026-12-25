@@ -88,7 +88,7 @@ export function MenuDrawer({
         <div className="flex items-center justify-between border-b border-stone-200 bg-white px-4 py-4">
           <div>
             <h2 className="text-base font-bold text-stone-900">
-              Dharma & Discipline
+              Nitya
             </h2>
             <p className="truncate text-[11px] text-stone-500 max-w-[200px]">
               {userEmail || (language === "hi" ? "अकाउंट मेन्यू" : "App Menu")}

@@ -14,14 +14,14 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Dharma & Discipline Tracker",
+  title: "Nitya — Daily Discipline & Voice Ledger",
   description:
-    "AI-Powered Personal Habit, Smart Reminder & Voice Expense Tracker PWA",
+    "Mindful Routine, Smart Alarms, Voice Expense Ledger & Market List",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "DharmaTrack",
+    title: "Nitya",
   },
   icons: {
     icon: [

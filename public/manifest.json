@@ -1,7 +1,7 @@
 {
-  "name": "Dharma & Discipline Tracker",
-  "short_name": "DharmaTrack",
-  "description": "AI-Powered Personal Habit, Reminder & Voice Expense Tracker PWA",
+  "name": "Nitya",
+  "short_name": "Nitya",
+  "description": "Mindful Routine, Voice Expense Ledger & Daily Discipline",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

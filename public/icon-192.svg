@@ -1,6 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" fill="none">
-  <rect width="192" height="192" rx="44" fill="#D97706"/>
-  <circle cx="96" cy="96" r="56" stroke="#FFFBEB" stroke-width="10"/>
-  <path d="M96 54v42l28 18" stroke="#FFFBEB" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="96" cy="96" r="8" fill="#FFFBEB"/>
+  <defs>
+    <linearGradient id="nityaGrad" x1="0" y1="0" x2="192" y2="192" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F59E0B"/>
+      <stop offset="55%" stop-color="#D97706"/>
+      <stop offset="100%" stop-color="#B45309"/>
+    </linearGradient>
+  </defs>
+  <rect width="192" height="192" rx="44" fill="url(#nityaGrad)"/>
+  <circle cx="96" cy="96" r="58" stroke="#FFFBEB" stroke-opacity="0.28" stroke-width="4"/>
+  <!-- Stylized geometric N + rising sun dot -->
+  <path d="M62 128V70C62 66.5 66.5 65 68.8 67.8L123.2 124.2C125.5 127 130 125.5 130 122V64" stroke="#FFFBEB" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="130" cy="46" r="8" fill="#FEF3C7"/>
 </svg>

@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { getSupabaseBrowserClient } from "@/lib/supabase";
 import { Language } from "@/lib/types";
+import { NityaLogo } from "./NityaLogo";
 
 interface AuthModalProps {
   open: boolean;
@@ -21,6 +22,8 @@ interface AuthModalProps {
   language: Language;
   userEmail: string | null;
   fullscreen?: boolean;
+  initialMode?: "signin" | "signup";
+  onBackToSplash?: () => void;
   recoveryMode?: boolean;
   onRecoveryComplete?: () => void;
 }
@@ -31,10 +34,12 @@ export function AuthModal({
   language,
   userEmail,
   fullscreen = false,
+  initialMode = "signin",
+  onBackToSplash,
   recoveryMode = false,
   onRecoveryComplete,
 }: AuthModalProps) {
-  const [mode, setMode] = useState<"signin" | "signup" | "forgot">("signin");
+  const [mode, setMode] = useState<"signin" | "signup" | "forgot">(initialMode);
   const [changingPassword, setChangingPassword] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -196,13 +201,17 @@ export function AuthModal({
     <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl border border-stone-200">
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2.5">
-          <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-amber-100 text-amber-700">
-            {showPasswordForm ? (
-              <KeyRound className="h-4 w-4" />
-            ) : (
-              <Lock className="h-4 w-4" />
-            )}
-          </span>
+          {fullscreen && !showPasswordForm ? (
+            <NityaLogo size={38} />
+          ) : (
+            <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+              {showPasswordForm ? (
+                <KeyRound className="h-4 w-4" />
+              ) : (
+                <Lock className="h-4 w-4" />
+              )}
+            </span>
+          )}
           <div>
             <h3 className="font-bold text-stone-900">
               {showPasswordForm
@@ -210,7 +219,7 @@ export function AuthModal({
                   ? "नया पासवर्ड सेट करें"
                   : "Set New Password"
                 : fullscreen
-                  ? "Dharma & Discipline"
+                  ? "Nitya"
                   : language === "hi"
                     ? "अकाउंट"
                     : "Account"}
@@ -224,6 +233,15 @@ export function AuthModal({
             )}
           </div>
         </div>
+        {fullscreen && onBackToSplash && !recoveryMode && (
+          <button
+            type="button"
+            onClick={onBackToSplash}
+            className="text-xs font-semibold text-stone-500 hover:text-stone-800"
+          >
+            ← {language === "hi" ? "वापस" : "Back"}
+          </button>
+        )}
         {!fullscreen && !recoveryMode && (
           <button
             type="button"
